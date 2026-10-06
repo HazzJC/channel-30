@@ -1,0 +1,476 @@
+import {
+  validateSettings,
+  youtubeId,
+  fromYouTube,
+  type Video,
+} from "../shared/model";
+import {
+  admin,
+  challenge,
+  collector,
+  guest,
+  limited,
+  sign,
+  verify,
+} from "./auth";
+import { decode, invalidate, pool, seedDemo, submit } from "./catalogue";
+import { HttpError, json, type Env } from "./env";
+export { WatchRoom, RateLimiter } from "./room";
+async function readBody(req: Request, max = 32768) {
+  if (Number(req.headers.get("Content-Length")) > max)
+    throw new HttpError("Request too large.", 413);
+  const reader = req.body?.getReader(),
+    chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader)
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > max) {
+        await reader.cancel();
+        throw new HttpError("Request too large.", 413);
+      }
+      chunks.push(part.value);
+    }
+  const bytes = new Uint8Array(size);
+  let position = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, position);
+    position += chunk.byteLength;
+  }
+  const text = new TextDecoder().decode(bytes);
+  try {
+    return { text, data: JSON.parse(text) };
+  } catch {
+    throw new HttpError("Invalid JSON.");
+  }
+}
+async function route(req: Request, env: Env) {
+  const u = new URL(req.url),
+    path = u.pathname;
+  if (path === "/api/health")
+    return json({
+      ok: true,
+      demo: env.DEV_DEMO === "true",
+      youtubeConfigured: !!env.YOUTUBE_API_KEY,
+    });
+  if (path === "/api/guest" && req.method === "POST") {
+    await limited(req, env, "guest", 30);
+    const { data } = await readBody(req);
+    await challenge(req, env, data.challenge);
+    const id = crypto.randomUUID();
+    return json({
+      id,
+      token: await sign(env, { sub: id, kind: "guest" }),
+      expiresAt: Date.now() + 30 * 86400000,
+    });
+  }
+  if (path.startsWith("/api/collector/")) {
+    if (req.method !== "POST") throw new HttpError("Use POST.", 405);
+    const { text, data } = await readBody(req);
+    await collector(req, env, text);
+    if (path === "/api/collector/import") {
+      if (
+        !data.batchId ||
+        typeof data.batchId !== "string" ||
+        data.batchId.length > 150 ||
+        !Array.isArray(data.items) ||
+        data.items.length +
+          (Array.isArray(data.missingIds) ? data.missingIds.length : 0) >
+          10
+      )
+        throw new HttpError("Import up to ten records with a batch ID.");
+      if (
+        await env.DB.prepare("SELECT id FROM imports WHERE id=?")
+          .bind(data.batchId)
+          .first()
+      )
+        return json({ duplicate: true });
+      const count =
+        (await env.DB.prepare(
+          "SELECT COUNT(*) count FROM videos",
+        ).first<number>("count")) || 0;
+      const statements: D1PreparedStatement[] = [];
+      let accepted = 0;
+      for (const item of data.items) {
+        const v = fromYouTube(
+          item,
+          String(data.source || "automatic").slice(0, 100),
+        );
+        const id = item?.id;
+        if (typeof id !== "string" || !/^[\w-]{11}$/.test(id))
+          throw new HttpError("Invalid video ID.");
+        if (!v) {
+          statements.push(
+            env.DB.prepare(
+              "UPDATE videos SET active=0,validated_at=? WHERE id=?",
+            ).bind(Date.now(), id),
+          );
+          continue;
+        }
+        // Refresh existing records even at the expansion target; guest submissions remain available.
+        statements.push(
+          env.DB.prepare(
+            `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo) SELECT ?,?,?,?,?,?,?,?,?,1,0 WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) AND ((SELECT COUNT(*) FROM videos)<? OR EXISTS(SELECT 1 FROM videos WHERE id=?)) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=excluded.source,validated_at=excluded.validated_at,active=1 WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
+          ).bind(
+            v.id,
+            v.title,
+            v.creator,
+            v.thumbnail,
+            v.duration,
+            v.bucket,
+            v.language,
+            v.source,
+            v.validatedAt,
+            v.id,
+            Number(env.CATALOGUE_TARGET) || 10000,
+            v.id,
+          ),
+        );
+        accepted++;
+      }
+      if (Array.isArray(data.missingIds))
+        for (const id of data.missingIds.slice(0, 10))
+          statements.push(
+            env.DB.prepare(
+              "UPDATE videos SET active=0,validated_at=? WHERE id=?",
+            ).bind(Date.now(), id),
+          );
+      const recordCount = statements.length;
+      statements.push(
+        env.DB.prepare("INSERT INTO imports VALUES(?,?)").bind(
+          data.batchId,
+          Date.now(),
+        ),
+        env.DB.prepare(
+          "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
+        ),
+      );
+      const results = await env.DB.batch(statements);
+      invalidate();
+      return json({
+        accepted: results
+          .slice(0, recordCount)
+          .reduce((sum, result) => sum + (result.meta.changes || 0), 0),
+        expansionPaused: count >= Number(env.CATALOGUE_TARGET),
+      });
+    }
+    if (path === "/api/collector/refresh") {
+      const rows = await env.DB.prepare(
+        "SELECT id FROM videos WHERE demo=0 AND validated_at<? ORDER BY validated_at LIMIT ?",
+      )
+        .bind(
+          Date.now() - 21 * 86400000,
+          Math.min(250, Number(data.limit) || 250),
+        )
+        .all();
+      const count =
+        (await env.DB.prepare(
+          "SELECT COUNT(*) count FROM videos",
+        ).first<number>("count")) || 0;
+      return json({
+        ids: rows.results.map((r) => r.id),
+        expansionPaused: count >= Number(env.CATALOGUE_TARGET),
+      });
+    }
+    if (path === "/api/collector/health") {
+      const value = JSON.stringify({ ...data, at: Date.now() });
+      const statements = [
+        env.DB.prepare(
+          "INSERT OR REPLACE INTO collector_state VALUES('health',?)",
+        ).bind(value),
+      ];
+      if (data.ok === true)
+        statements.push(
+          env.DB.prepare(
+            "INSERT OR REPLACE INTO collector_state VALUES('last_success',?)",
+          ).bind(value),
+        );
+      await env.DB.batch(statements);
+      return json({ ok: true });
+    }
+    throw new HttpError("Not found.", 404);
+  }
+  if (path.startsWith("/api/admin")) {
+    await admin(req, env);
+    if (path === "/api/admin" && req.method === "GET") {
+      const [reports, health, counts, results, lastSuccess] = await Promise.all(
+        [
+          env.DB.prepare(
+            "SELECT * FROM reports WHERE resolved=0 ORDER BY at DESC LIMIT 100",
+          ).all(),
+          env.DB.prepare(
+            "SELECT value FROM collector_state WHERE key='health'",
+          ).first<string>("value"),
+          env.DB.prepare(
+            "SELECT bucket,COUNT(*) count FROM videos WHERE active=1 AND validated_at>? GROUP BY bucket",
+          )
+            .bind(Date.now() - 30 * 86400000)
+            .all(),
+          env.DB.prepare(
+            "SELECT id,at FROM room_results ORDER BY at DESC LIMIT 20",
+          ).all(),
+          env.DB.prepare(
+            "SELECT value FROM collector_state WHERE key='last_success'",
+          ).first<string>("value"),
+        ],
+      );
+      return json({
+        reports: reports.results,
+        health: health ? JSON.parse(health) : null,
+        lastSuccess: lastSuccess ? JSON.parse(lastSuccess) : null,
+        coverage: counts.results,
+        rooms: results.results,
+      });
+    }
+    const { data } = await readBody(req);
+    if (path === "/api/admin/block") {
+      if (!/^[\w-]{11}$/.test(data.videoId))
+        throw new HttpError("Invalid video ID.");
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT OR REPLACE INTO blocked_videos VALUES(?,?,?)",
+        ).bind(
+          data.videoId,
+          String(data.reason || "Removed").slice(0, 300),
+          Date.now(),
+        ),
+        env.DB.prepare("UPDATE videos SET active=0 WHERE id=?").bind(
+          data.videoId,
+        ),
+        env.DB.prepare("UPDATE reports SET resolved=1 WHERE video_id=?").bind(
+          data.videoId,
+        ),
+        env.DB.prepare(
+          "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
+        ),
+      ]);
+      invalidate();
+      return json({ ok: true });
+    }
+    if (path === "/api/admin/resolve") {
+      await env.DB.prepare("UPDATE reports SET resolved=1 WHERE id=?")
+        .bind(data.id)
+        .run();
+      return json({ ok: true });
+    }
+    throw new HttpError("Not found.", 404);
+  }
+  if (
+    req.method === "GET" &&
+    ["/api/catalogue", "/api/capacity", "/api/leaderboards"].includes(path)
+  ) {
+    const max = Number(u.searchParams.get("max") || 30),
+      min = Number(u.searchParams.get("min") || 1);
+    const rule = validateSettings({
+      mode: "browse",
+      format: "hand",
+      rule: { kind: u.searchParams.get("kind") || "max", min, max },
+      maxPlayers: 16,
+      language: u.searchParams.get("language") || "english",
+    }).rule;
+    const videos = await pool(
+      env,
+      rule,
+      u.searchParams.get("language") || "english",
+    );
+    if (path === "/api/capacity")
+      return json({
+        count: videos.length,
+        handPlayers: Math.min(16, Math.floor(videos.length / 10)),
+      });
+    if (path === "/api/leaderboards") {
+      const buckets = Array.from({ length: 30 }, (_, i) => {
+        const matches = videos
+          .filter((v) => v.bucket === i + 1)
+          .sort((a, b) => (b.score || 0) - (a.score || 0));
+        return {
+          bucket: i + 1,
+          count: matches.length,
+          winner: matches[0] || null,
+        };
+      });
+      return json(buckets);
+    }
+    const offset = Math.max(0, Number(u.searchParams.get("offset")) || 0),
+      limit = Math.min(
+        100,
+        Math.max(1, Number(u.searchParams.get("limit")) || 30),
+      );
+    return json({
+      videos: videos.slice(offset, offset + limit),
+      total: videos.length,
+    });
+  }
+  const roomMatch = /^\/api\/rooms\/([a-f0-9]{8})(?:\/(.*))?$/.exec(path);
+  if (roomMatch?.[2] === "ws") {
+    if (req.headers.get("Upgrade") !== "websocket")
+      throw new HttpError("WebSocket required.", 426);
+    const ticket = await verify(env, u.searchParams.get("ticket") || "");
+    if (
+      ticket.kind !== "socket" ||
+      ticket.room !== roomMatch[1] ||
+      typeof ticket.sub !== "string"
+    )
+      throw new HttpError("Invalid room ticket.", 401);
+    const headers = new Headers(req.headers);
+    headers.set("X-Guest-Id", ticket.sub);
+    headers.set("X-Ticket-Nonce", String(ticket.nonce));
+    return env.ROOMS.get(env.ROOMS.idFromName(roomMatch[1])).fetch(
+      new Request("https://room/ws", { headers }),
+    );
+  }
+  const id = await guest(req, env);
+  if (path === "/api/guest/me" && req.method === "GET") return json({ id });
+  if (path === "/api/guest/renew" && req.method === "POST")
+    return json({
+      id,
+      token: await sign(env, { sub: id, kind: "guest" }),
+      expiresAt: Date.now() + 30 * 86400000,
+    });
+  if (path === "/api/guest/delete" && req.method === "POST") {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM ratings WHERE guest_id=?").bind(id),
+      env.DB.prepare("DELETE FROM reports WHERE guest_id=?").bind(id),
+      env.DB.prepare(
+        "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
+      ),
+    ]);
+    invalidate();
+    return json({ ok: true });
+  }
+  if (path === "/api/submit" && req.method === "POST") {
+    await limited(req, env, "submit", 5);
+    await limited(req, env, "submit-guest", 5, id);
+    const { data } = await readBody(req);
+    await challenge(req, env, data.challenge);
+    return json(await submit(env, youtubeId(String(data.url || ""))));
+  }
+  if (path === "/api/report" && req.method === "POST") {
+    await limited(req, env, "report", 5, id);
+    const { data } = await readBody(req);
+    if (!/^[\w-]{11}$/.test(data.videoId) || !String(data.reason || "").trim())
+      throw new HttpError("Choose a video and report reason.");
+    await env.DB.prepare("INSERT INTO reports VALUES(?,?,?,?,?,0)")
+      .bind(
+        crypto.randomUUID(),
+        data.videoId,
+        id,
+        String(data.reason).slice(0, 300),
+        Date.now(),
+      )
+      .run();
+    return json({ ok: true });
+  }
+  if (path === "/api/rooms" && req.method === "POST") {
+    await limited(req, env, "rooms", 5);
+    const { data } = await readBody(req);
+    const settings = validateSettings(data.settings);
+    const rid = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    return env.ROOMS.get(env.ROOMS.idFromName(rid)).fetch(
+      "https://room/create",
+      {
+        method: "POST",
+        headers: { "X-Guest-Id": id },
+        body: JSON.stringify({
+          id: rid,
+          name: String(data.name || "Guest").slice(0, 24),
+          settings,
+        }),
+      },
+    );
+  }
+  if (roomMatch) {
+    const rid = roomMatch[1],
+      action = roomMatch[2] || "snapshot";
+    if (action === "ticket" && req.method === "POST") {
+      const check = await env.ROOMS.get(env.ROOMS.idFromName(rid)).fetch(
+        "https://room/snapshot",
+        { headers: { "X-Guest-Id": id } },
+      );
+      if (!check.ok) return check;
+      return json({
+        ticket: await sign(
+          env,
+          { kind: "socket", sub: id, room: rid, nonce: crypto.randomUUID() },
+          "30s",
+        ),
+      });
+    }
+    if (action === "join" && req.method === "POST") {
+      await limited(req, env, "join", 30);
+      const { data } = await readBody(req);
+      return env.ROOMS.get(env.ROOMS.idFromName(rid)).fetch(
+        "https://room/join",
+        {
+          method: "POST",
+          headers: { "X-Guest-Id": id },
+          body: JSON.stringify({
+            name: String(data.name || "Guest").slice(0, 24),
+          }),
+        },
+      );
+    }
+    if (action === "snapshot" && req.method === "GET")
+      return env.ROOMS.get(env.ROOMS.idFromName(rid)).fetch(
+        "https://room/snapshot",
+        { headers: { "X-Guest-Id": id } },
+      );
+  }
+  throw new HttpError("Not found.", 404);
+}
+export default {
+  async fetch(req: Request, env: Env) {
+    const origin = req.headers.get("Origin");
+    const allowed = env.ALLOWED_ORIGINS.split(",").map((s) => s.trim());
+    if (origin && !allowed.includes(origin))
+      return json({ error: "This website origin is not allowed." }, 403);
+    const cors = {
+      "Access-Control-Allow-Origin": origin || allowed[0] || "",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      Vary: "Origin",
+    };
+    if (req.method === "OPTIONS")
+      return new Response(null, { status: 204, headers: cors });
+    try {
+      if (env.DEV_DEMO === "true") await seedDemo(env);
+      const response = await route(req, env);
+      if (response.status === 101) return response;
+      const headers = new Headers(response.headers);
+      Object.entries(cors).forEach(([k, v]) => headers.set(k, v));
+      headers.set("Cache-Control", "no-store");
+      headers.set("X-Content-Type-Options", "nosniff");
+      return new Response(response.body, { status: response.status, headers });
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 400;
+      const response = json(
+        { error: e instanceof Error ? e.message : "Request failed." },
+        status,
+      );
+      Object.entries(cors).forEach(([k, v]) => response.headers.set(k, v));
+      return response;
+    }
+  },
+  async scheduled(_event: ScheduledController, env: Env) {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE videos SET active=0,title='Metadata expired',creator='',thumbnail='',duration=1,bucket=1,language='unknown' WHERE validated_at<?",
+      ).bind(Date.now() - 30 * 86400000),
+      env.DB.prepare("DELETE FROM room_results WHERE at<?").bind(
+        Date.now() - 30 * 86400000,
+      ),
+      env.DB.prepare("DELETE FROM imports WHERE at<?").bind(
+        Date.now() - 7 * 86400000,
+      ),
+      env.DB.prepare("DELETE FROM rating_events WHERE at<?").bind(
+        Date.now() - 31 * 86400000,
+      ),
+      env.DB.prepare(
+        "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
+      ),
+    ]);
+    invalidate();
+  },
+};

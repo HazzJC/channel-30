@@ -1,0 +1,874 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  Clock,
+  Copy,
+  Crown,
+  Link as LinkIcon,
+  RotateCcw,
+  Shuffle,
+  SkipForward,
+  Trophy,
+  Users,
+  Wifi,
+  Settings2,
+} from "lucide-react";
+import { authed, request } from "./api";
+import { ruleLabel, type Video } from "../shared/model";
+import { useRoom } from "./useRoom";
+import { JoinRoom } from "./Setup";
+import { Player } from "./Player";
+import { Submit, Report } from "./Catalogue";
+export function Room({ id }: { id: string }) {
+  const [joined, setJoined] = useState(
+    sessionStorage.getItem(`c30:joined:${id}`) === "1",
+  );
+  const [checked, setChecked] = useState(joined);
+  useEffect(() => {
+    if (joined) return;
+    let alive = true;
+    authed(`/api/rooms/${id}/snapshot`)
+      .then(() => {
+        if (alive) {
+          setJoined(true);
+          sessionStorage.setItem(`c30:joined:${id}`, "1");
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setChecked(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id, joined]);
+  if (!checked) return <div className="loading">Finding your room…</div>;
+  if (!joined)
+    return (
+      <JoinRoom
+        id={id}
+        onJoined={() => {
+          setJoined(true);
+          sessionStorage.setItem(`c30:joined:${id}`, "1");
+        }}
+      />
+    );
+  return <ConnectedRoom id={id} />;
+}
+function ConnectedRoom({ id }: { id: string }) {
+  const { room, guestId, connection, error, setError, send, offset } =
+    useRoom(id);
+  const [selected, setSelected] = useState<Video>(),
+    [copied, setCopied] = useState(false),
+    [bucket, setBucket] = useState("all"),
+    [tour, setTour] = useState(false),
+    [clock, setClock] = useState(Date.now()),
+    [capacity, setCapacity] = useState(0),
+    [configOpen, setConfigOpen] = useState(false),
+    [length, setLength] = useState(30),
+    [kind, setKind] = useState<"max" | "range" | "exact">("max"),
+    [min, setMin] = useState(1),
+    [format, setFormat] = useState<"hand" | "favourite">("hand");
+  const started = useRef("");
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!room) return;
+    const r = room.settings.rule;
+    request<{ count: number }>(
+      `/api/capacity?${new URLSearchParams({ kind: r.kind, min: String(r.min), max: String(r.max), language: room.settings.language })}`,
+    )
+      .then((v) => setCapacity(v.count))
+      .catch((e) => setError(e.message));
+  }, [
+    room?.settings.rule.kind,
+    room?.settings.rule.min,
+    room?.settings.rule.max,
+    room?.settings.language,
+  ]);
+  useEffect(() => {
+    if (room?.phase === "draft" && room.hand.length && !selected)
+      setSelected(room.hand[0]);
+    if (room?.phase !== "draft") setSelected(undefined);
+  }, [room?.phase, room?.hand, selected]);
+  useEffect(() => {
+    const r = room?.round;
+    if (
+      room?.settings.mode === "browse" &&
+      room.members.filter((m) => !m.spectator).length === 1 &&
+      room.phase === "ready" &&
+      r?.ready.includes(guestId) &&
+      started.current !== r.id
+    ) {
+      started.current = r.id;
+      send("start", { roundId: r.id });
+    }
+  }, [room, guestId, send]);
+  if (!room)
+    return (
+      <div className="loading">
+        <Wifi size={24} />
+        <h2>Connecting to your people…</h2>
+        {error ? <p className="error">{error}</p> : null}
+      </div>
+    );
+  const host = room.host === guestId,
+    tournament = room.settings.mode === "tournament",
+    round = room.round,
+    me = room.members.find((m) => m.id === guestId),
+    match = room.matches[room.matchIndex],
+    entrantCount = room.members.filter((m) => !m.spectator).length;
+  const chosen =
+    (selected && room.hand.find((v) => v.id === selected.id)) || selected;
+  const phaseLabel: Record<string, string> = {
+    lobby: "Waiting for your people",
+    draft: "Pick your funniest",
+    ready: "Ready when you are",
+    countdown: "Here we go…",
+    playing: "Eyes on the clip",
+    rating: "How funny was that?",
+    results: "The room has spoken",
+    voting: "Which one wins?",
+    paused: "A quick timeout",
+    complete: "We have a champion",
+  };
+  const next = () => {
+    let target = bucket;
+    if (tour) {
+      target = String(round ? Math.min(30, round.video.bucket + 1) : 1);
+      setBucket(target);
+    }
+    send("next", { target });
+  };
+  const startDelay = round?.startedAt
+    ? Math.max(0, Math.ceil((round.startedAt - clock - offset) / 1000))
+    : 0;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Copy the room URL from your browser address bar.");
+    }
+  }
+  const champ = room.entries.find((e) => e.id === room.champion);
+  return (
+    <>
+      <div className="room-header">
+        <div>
+          <span className="eyebrow">
+            {tournament ? "THE SHORT CLIP SHOWDOWN" : "ON AIR TOGETHER"} · ROOM{" "}
+            {id.toUpperCase()}
+          </span>
+          <h1>{phaseLabel[room.phase]}</h1>
+          <div className="room-badges">
+            <span>
+              <Clock size={14} />
+              {ruleLabel(room.settings.rule)}
+            </span>
+            <span>
+              <Users size={14} />
+              {room.members.length}/{room.settings.maxPlayers}
+            </span>
+            <span
+              className={
+                connection === "connected" ? "connected" : "disconnected"
+              }
+            >
+              <Wifi size={14} />
+              {connection}
+            </span>
+          </div>
+        </div>
+        <button className="button outline" onClick={copy}>
+          {copied ? <Check size={17} /> : <Copy size={17} />}{" "}
+          {copied ? "Copied!" : "Invite friends"}
+        </button>
+      </div>
+      {error ? (
+        <div className="error" role="alert">
+          {error}
+          <button onClick={() => setError("")} aria-label="Dismiss error">
+            ×
+          </button>
+        </div>
+      ) : null}
+      {room.notice ? (
+        <p className="notice" role="status">
+          {room.notice}
+        </p>
+      ) : null}
+      <div className="room-layout">
+        <section className="room-main">
+          {room.phase === "lobby" ? (
+            <div className="lobby-card">
+              <div className="lobby-symbol">
+                {tournament ? (
+                  <Trophy size={52} strokeWidth={1.3} />
+                ) : (
+                  <Shuffle size={52} strokeWidth={1.3} />
+                )}
+              </div>
+              <h2>
+                {tournament
+                  ? "A little friendly competition."
+                  : "Find your next shared laugh."}
+              </h2>
+              <p>
+                {tournament
+                  ? room.settings.format === "hand"
+                    ? "Everyone gets ten clips to watch privately. Choose your funniest, then meet in the bracket."
+                    : "Everyone brings one eligible video. Confirm your picks, then let the room decide."
+                  : "Tune into a random short video. Everyone sees the same clip and rates it afterwards."}
+              </p>
+              <div className="capacity-note">
+                <strong>{capacity} eligible videos</strong>
+                <span>
+                  {tournament && room.settings.format === "hand"
+                    ? `Need ${entrantCount * 10} for ${entrantCount} players. No overlapping hands.`
+                    : "Pick from the catalogue or paste a YouTube link."}
+                </span>
+              </div>
+              {host ? (
+                <div className="lobby-actions">
+                  <button
+                    className="button coral"
+                    onClick={() => (tournament ? send("deal") : next())}
+                    disabled={
+                      tournament &&
+                      (entrantCount < 2 ||
+                        (room.settings.format === "hand" &&
+                          capacity < entrantCount * 10))
+                    }
+                  >
+                    {tournament
+                      ? room.settings.format === "hand"
+                        ? "Deal the hands"
+                        : "Open nominations"
+                      : "Next channel"}
+                    <ArrowUpRight size={18} />
+                  </button>
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      setLength(room.settings.rule.max);
+                      setMin(room.settings.rule.min);
+                      setKind(room.settings.rule.kind);
+                      setFormat(room.settings.format);
+                      setConfigOpen(!configOpen);
+                    }}
+                  >
+                    <Settings2 size={16} />
+                    Adjust rules
+                  </button>
+                </div>
+              ) : (
+                <p className="muted">
+                  The host will start when everyone is here.
+                </p>
+              )}
+              {configOpen && host ? (
+                <div className="room-config">
+                  <label>
+                    Format
+                    <select
+                      value={format}
+                      onChange={(e) => setFormat(e.target.value as any)}
+                    >
+                      <option value="hand">Random hand</option>
+                      <option value="favourite">Bring a favourite</option>
+                    </select>
+                  </label>
+                  <label>
+                    Length rule
+                    <select
+                      value={kind}
+                      onChange={(e) => setKind(e.target.value as any)}
+                    >
+                      <option value="max">Up to</option>
+                      <option value="range">Between</option>
+                      <option value="exact">Exact bucket</option>
+                    </select>
+                  </label>
+                  {kind === "range" ? (
+                    <label>
+                      Minimum
+                      <input
+                        type="number"
+                        min={1}
+                        max={length}
+                        value={min}
+                        onChange={(e) => setMin(Number(e.target.value))}
+                      />
+                    </label>
+                  ) : null}
+                  <label>
+                    Seconds
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={length}
+                      onChange={(e) => setLength(Number(e.target.value))}
+                    />
+                  </label>
+                  <button
+                    className="button small"
+                    onClick={() => {
+                      send("configure", {
+                        settings: {
+                          ...room.settings,
+                          format,
+                          rule: { kind, min, max: length },
+                        },
+                      });
+                      setConfigOpen(false);
+                    }}
+                  >
+                    Save rules
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {room.phase === "draft" ? (
+            <>
+              <div className="section-heading">
+                <h2>
+                  {room.settings.format === "hand"
+                    ? "Your private hand"
+                    : "Your contender"}
+                </h2>
+                <span>
+                  {room.settings.format === "hand"
+                    ? `${room.hand.length} CLIPS · JUST FOR YOU`
+                    : "ONE VIDEO. MAKE IT COUNT."}
+                </span>
+              </div>
+              <Player video={chosen} privateView />
+              {chosen ? (
+                <div className="clip-heading">
+                  <div>
+                    <h3>{chosen.title}</h3>
+                    <p>
+                      {chosen.creator} · {chosen.duration}s
+                    </p>
+                  </div>
+                  <button
+                    className={`button ${room.pick?.id === chosen.id ? "dark" : "coral"}`}
+                    onClick={() => send("nominate", { videoId: chosen.id })}
+                  >
+                    {room.pick?.id === chosen.id ? (
+                      <Check size={17} />
+                    ) : (
+                      <Trophy size={17} />
+                    )}{" "}
+                    {room.pick?.id === chosen.id
+                      ? "Your confirmed pick"
+                      : "Back this clip"}
+                  </button>
+                </div>
+              ) : null}
+              {room.settings.format === "hand" ? (
+                <>
+                  <div className="hand-grid">
+                    {room.hand.map((v, i) => (
+                      <button
+                        key={v.id}
+                        className={`hand-card ${chosen?.id === v.id ? "selected" : ""} ${room.pick?.id === v.id ? "picked" : ""}`}
+                        onClick={() => setSelected(v)}
+                      >
+                        <div className="hand-thumb">
+                          {v.demo ? (
+                            <span>✦</span>
+                          ) : (
+                            <img src={v.thumbnail} alt="" loading="lazy" />
+                          )}
+                          <b>{v.duration}s</b>
+                          {room.pick?.id === v.id ? <Check size={16} /> : null}
+                        </div>
+                        <small>CLIP {String(i + 1).padStart(2, "0")}</small>
+                        <strong>{v.title}</strong>
+                      </button>
+                    ))}
+                  </div>
+                  {chosen ? (
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        send("replace", { videoId: chosen.id });
+                        setSelected(undefined);
+                      }}
+                    >
+                      <RotateCcw size={15} />
+                      This clip won’t play — replace it
+                    </button>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Submit onVideo={(v) => setSelected(v)} />
+                  <CandidatePicker
+                    rule={room.settings.rule}
+                    language={room.settings.language}
+                    onVideo={setSelected}
+                  />
+                </>
+              )}
+              {host ? (
+                <div className="draft-footer">
+                  <span>
+                    {room.picked.length}/{entrantCount} picks confirmed
+                  </span>
+                  <button
+                    className="button coral"
+                    disabled={room.picked.length < entrantCount}
+                    onClick={() => send("lock")}
+                  >
+                    Lock picks & start
+                    <Trophy size={17} />
+                  </button>
+                  <button
+                    className="text-button"
+                    onClick={() => send("restart")}
+                  >
+                    Restart preparation
+                  </button>
+                </div>
+              ) : (
+                <p className="muted">
+                  {room.pick
+                    ? "Pick confirmed. You can change it until the host locks the bracket."
+                    : "Watch at your own pace, then back your funniest."}
+                </p>
+              )}
+            </>
+          ) : null}
+          {round && room.phase !== "draft" && room.phase !== "lobby" ? (
+            <>
+              <div className="section-heading">
+                <h2>
+                  {tournament
+                    ? `Round ${match?.round} · contender ${room.matchClip + 1} of 2`
+                    : "Channel surf"}
+                </h2>
+                <span>
+                  {room.phase === "countdown"
+                    ? `STARTING IN ${startDelay}`
+                    : room.phase.toUpperCase()}
+                </span>
+              </div>
+              <Player
+                video={round.video}
+                roundId={round.id}
+                startAt={round.startedAt}
+                offset={offset}
+                onReady={() => {
+                  if (
+                    round.expected.includes(guestId) &&
+                    room.phase === "ready"
+                  )
+                    send("ready", { roundId: round.id });
+                }}
+                onEnded={() => {
+                  if (
+                    round.expected.includes(guestId) &&
+                    ["playing", "countdown"].includes(room.phase)
+                  )
+                    send("ended", { roundId: round.id });
+                }}
+                onError={() => {
+                  if (round.expected.includes(guestId))
+                    send("failed", { roundId: round.id });
+                }}
+              />
+              <div className="clip-heading">
+                <div>
+                  <h3>{round.video.title}</h3>
+                  <p>
+                    {round.video.creator} · {round.video.duration}s · YouTube
+                    {round.video.demo ? " simulation" : ""}
+                  </p>
+                </div>
+                <Report video={round.video} />
+              </div>
+              {room.phase === "ready" ? (
+                <div className="playback-actions">
+                  <span>
+                    {round.ready.length}/{round.expected.length} viewers ready.
+                    Enable the player to join.
+                  </span>
+                  {host ? (
+                    <button
+                      className="button coral"
+                      disabled={
+                        !round.expected.every((id) => round.ready.includes(id))
+                      }
+                      onClick={() => send("start", { roundId: round.id })}
+                    >
+                      Start together
+                      <ArrowUpRight size={17} />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {host &&
+              clock - round.preparedAt > 15000 &&
+              ["ready", "playing", "paused"].includes(room.phase) ? (
+                <button
+                  className="text-button"
+                  onClick={() => send("continueWithout", { roundId: round.id })}
+                >
+                  Continue without unavailable viewers
+                </button>
+              ) : null}
+              {!tournament && ["rating", "results"].includes(room.phase) ? (
+                <div className="rating-section">
+                  <span className="eyebrow">YOUR LAUGH COUNTS</span>
+                  <h3>How funny was that?</h3>
+                  <div className="rating-buttons">
+                    {[
+                      "Not funny",
+                      "A little smile",
+                      "Pretty funny",
+                      "Big laugh",
+                      "Hilarious",
+                    ].map((label, i) => (
+                      <button
+                        key={label}
+                        className={room.myRating === i + 1 ? "selected" : ""}
+                        disabled={!round.ended.includes(guestId)}
+                        onClick={() =>
+                          send("rate", { roundId: round.id, score: i + 1 })
+                        }
+                      >
+                        <strong>{i + 1}</strong>
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {room.phase === "results" ? (
+                    <p className="muted">
+                      Room rating:{" "}
+                      {room.results
+                        .find((r) => r.videoId === round.video.id)
+                        ?.average.toFixed(1)}{" "}
+                      / 5 · app community ratings, not YouTube metrics
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {tournament && room.phase === "voting" && match ? (
+                <div className="vote-section">
+                  <span className="eyebrow">
+                    {room.voteAttempt ? "TIEBREAK" : "THE CHOICE IS YOURS"} ·{" "}
+                    {Math.max(
+                      0,
+                      Math.ceil(
+                        ((room.voteDeadline || clock) - clock - offset) / 1000,
+                      ),
+                    )}
+                    S LEFT
+                  </span>
+                  <h2>Which clip takes it?</h2>
+                  <div className="vote-options">
+                    {[match.a, match.b!].map((entry, i) => {
+                      const e = room.entries.find((e) => e.id === entry)!;
+                      return (
+                        <button
+                          key={entry}
+                          className={room.vote === entry ? "selected" : ""}
+                          disabled={
+                            ![match.a, match.b!].every((id) =>
+                              room.matchWatched[guestId]?.includes(id),
+                            )
+                          }
+                          onClick={() =>
+                            send("vote", { matchId: match.id, choice: entry })
+                          }
+                        >
+                          <span>{i === 0 ? "A" : "B"}</span>
+                          <strong>{e.video.title}</strong>
+                          {room.vote === entry ? <Check size={22} /> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="muted">
+                    {room.voteCount}/{room.roster.length} votes received. Totals
+                    stay hidden.
+                  </p>
+                </div>
+              ) : null}
+              {host ? (
+                <div className="host-controls">
+                  <button
+                    className="text-button"
+                    onClick={() => send("replay", { roundId: round.id })}
+                  >
+                    <RotateCcw size={15} />
+                    Replay
+                  </button>
+                  {tournament && room.phase === "results" ? (
+                    <button
+                      className="button coral"
+                      onClick={() => send("advance")}
+                    >
+                      {match?.winner
+                        ? "Next match"
+                        : "Watch the other contender"}
+                      <SkipForward size={17} />
+                    </button>
+                  ) : null}
+                  {room.phase === "paused" ? (
+                    <button
+                      className="text-button"
+                      onClick={() => send("reopenVote")}
+                    >
+                      Reopen voting
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+          {!tournament && host && ["results", "rating"].includes(room.phase) ? (
+            <>
+              <div className="surf-controls">
+                <label>
+                  <Clock size={16} />
+                  <select
+                    aria-label="Next clip length"
+                    value={bucket}
+                    onChange={(e) => {
+                      setBucket(e.target.value);
+                      setTour(false);
+                    }}
+                  >
+                    <option value="all">All available lengths</option>
+                    {Array.from({ length: 30 }, (_, i) => (
+                      <option value={i + 1} key={i}>
+                        {i + 1}s bucket
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="button coral" onClick={next}>
+                  <Shuffle size={18} />
+                  Next channel
+                  <ArrowUpRight size={17} />
+                </button>
+              </div>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={tour}
+                  onChange={(e) => setTour(e.target.checked)}
+                />
+                Take the 1→30 tour
+              </label>
+              <Submit />
+            </>
+          ) : null}
+          {tournament && room.phase === "results" && !round && host ? (
+            <div className="match-result">
+              <Trophy size={44} />
+              <h2>
+                {room.entries.find((e) => e.id === match?.winner)?.video.title}{" "}
+                advances.
+              </h2>
+              <p>
+                {match?.decision === "random"
+                  ? "A random draw settled the tied revote."
+                  : "The room has chosen."}
+              </p>
+              <button className="button coral" onClick={() => send("advance")}>
+                Continue bracket
+                <ArrowUpRight size={18} />
+              </button>
+            </div>
+          ) : null}
+          {room.phase === "complete" && champ ? (
+            <div className="champion-card">
+              <span className="eyebrow">THE ROOM’S FUNNIEST</span>
+              <Trophy size={68} strokeWidth={1.2} />
+              <h2>{champ.video.title}</h2>
+              <p>
+                Backed by {room.members.find((m) => m.id === champ.owner)?.name}
+              </p>
+              <Player video={champ.video} privateView />
+              {host ? (
+                <button
+                  className="button coral"
+                  onClick={() => send("restart")}
+                >
+                  Play again
+                  <RotateCcw size={18} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+        <aside className="room-aside">
+          <div className="people-card">
+            <div className="section-heading">
+              <h3>The room</h3>
+              <Users size={17} />
+            </div>
+            {room.members.map((m, i) => (
+              <div className="member" key={m.id}>
+                <span className={`member-avatar color-${i % 4}`}>
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div>
+                  <strong>
+                    {m.name}
+                    {m.id === guestId ? " (you)" : ""}
+                  </strong>
+                  <small>
+                    {m.spectator
+                      ? "Spectating"
+                      : room.picked.includes(m.id)
+                        ? "Pick confirmed"
+                        : m.connected
+                          ? "Here for the laughs"
+                          : "Disconnected"}
+                  </small>
+                </div>
+                {m.id === room.host ? (
+                  <Crown size={16} />
+                ) : room.picked.includes(m.id) ? (
+                  <Check size={16} />
+                ) : (
+                  <i className={m.connected ? "online-dot" : "offline-dot"} />
+                )}
+                {host &&
+                m.id !== guestId &&
+                !m.spectator &&
+                ["lobby", "draft"].includes(room.phase) ? (
+                  <button
+                    className="member-remove"
+                    aria-label={`Move ${m.name} to spectators`}
+                    onClick={() => send("spectate", { memberId: m.id })}
+                  >
+                    −
+                  </button>
+                ) : null}
+              </div>
+            ))}
+            <button className="text-button" onClick={copy}>
+              <LinkIcon size={15} />
+              Copy invite link
+            </button>
+          </div>
+          {room.matches.length ? (
+            <div className="bracket-card">
+              <div className="section-heading">
+                <h3>The bracket</h3>
+                <Trophy size={17} />
+              </div>
+              {[...new Set(room.matches.map((m) => m.round))].map((r) => (
+                <div className="bracket-round" key={r}>
+                  <span className="eyebrow">ROUND {r}</span>
+                  {room.matches
+                    .filter((m) => m.round === r)
+                    .map((m) => (
+                      <div
+                        className={`bracket-match ${m.id === match?.id ? "current" : ""}`}
+                        key={m.id}
+                      >
+                        {[m.a, m.b].filter(Boolean).map((e) => (
+                          <div
+                            key={e}
+                            className={m.winner === e ? "winner" : ""}
+                          >
+                            <span>
+                              {
+                                room.entries.find((entry) => entry.id === e)
+                                  ?.video.title
+                              }
+                            </span>
+                            {m.winner === e ? <Check size={13} /> : null}
+                          </div>
+                        ))}
+                        {m.decision === "bye" ? <small>Bye</small> : null}
+                      </div>
+                    ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="room-tip">
+              <strong>One room. Many laughs.</strong>
+              <p>
+                {tournament
+                  ? "Your candidates are private. The room sees only confirmed contenders once the bracket starts."
+                  : "Ratings belong to this app. Rewatching never adds another vote."}
+              </p>
+            </div>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}
+function CandidatePicker({
+  rule,
+  language,
+  onVideo,
+}: {
+  rule: { kind: string; min: number; max: number };
+  language: string;
+  onVideo: (v: Video) => void;
+}) {
+  const [videos, setVideos] = useState<Video[]>([]),
+    [error, setError] = useState(""),
+    [offset, setOffset] = useState(0),
+    [total, setTotal] = useState(0);
+  useEffect(() => {
+    request<{ videos: Video[]; total: number }>(
+      `/api/catalogue?${new URLSearchParams({ ...Object.fromEntries(Object.entries(rule).map(([k, v]) => [k, String(v)])), language, offset: String(offset), limit: "20" })}`,
+    )
+      .then((r) => {
+        setVideos(r.videos);
+        setTotal(r.total);
+      })
+      .catch((e) => setError(e.message));
+  }, [rule.kind, rule.min, rule.max, language, offset]);
+  return (
+    <div className="candidate-picker">
+      <h3>Or choose from the catalogue</h3>
+      {error ? <p className="error">{error}</p> : null}
+      <div className="candidate-list">
+        {videos.map((v) => (
+          <button key={v.id} onClick={() => onVideo(v)}>
+            <span>{v.title}</span>
+            <small>{v.duration}s</small>
+            <ArrowUpRight size={15} />
+          </button>
+        ))}
+      </div>
+      <div className="pager">
+        <button
+          disabled={!offset}
+          onClick={() => setOffset(Math.max(0, offset - 20))}
+        >
+          Previous
+        </button>
+        <span>
+          {offset + 1}–{Math.min(total, offset + 20)} of {total}
+        </span>
+        <button
+          disabled={offset + 20 >= total}
+          onClick={() => setOffset(offset + 20)}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}

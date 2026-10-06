@@ -1,0 +1,73 @@
+# Channel 30
+
+Channel surf short comedy, watch with friends, or draft a video to win a knockout tournament. Static React/TypeScript frontend, Cloudflare Workers + SQLite Durable Objects + D1 backend, Google Apps Script metadata collector. No Sites dependency.
+
+## Run locally
+
+Node 24 or later is recommended.
+
+```sh
+npm install
+npm run setup:local
+npm run db:local
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. The API runs on port 8787. Local setup writes ignored random credentials and enables 180 clearly labelled **simulated clips**. These are not actual YouTube discoveries and cannot be used to assess provider playback reliability. Use separate browsers/browser profiles to test different guest identities; tabs in one profile deliberately share an identity.
+
+`npm test` runs 40 game, eligibility, and collector tests. `npm run smoke` tests the running local backend, a two-person tournament, a full 16-player private deal, replaceable ratings, signed imports, and persistence. `npm run build` type-checks and generates `dist/`. `npm run deploy:api` checks production configuration before deploying.
+
+## Product rules
+
+- Whole videos from 1 through 30 seconds. Exact buckets round duration; maximum/range filters use the unrounded reported duration.
+- Browse alone or together. One current 1–5 rating per guest/video, with separate room results. Public ranking uses `(sum + 30) / (count + 10)` and requires ten guest identities across three sessions for established status.
+- Random-hand games deal ten private candidates per player, without overlap. A full room needs 160 eligible videos. Capacity shortages require broader rules, fewer players, or the favourite-link format.
+- Favourite nominations reserve a video on first confirmation. Changed picks release the reservation. Preparation has no forced deadline; the host can move unready players to spectators.
+- Sequential A/B playback, anonymous voting, byes, one tied revote, then an announced random draw. Viewing both clips gates ballots. Zero votes and playback failures pause for recovery.
+- Guests reconnect, late arrivals spectate, and a disconnected host transfers after 30 seconds. Rooms expire after 24 hours of inactivity. Completed results remain for 30 days.
+
+## Deploy the Cloudflare backend
+
+1. Sign in with `npx wrangler login` and create a free D1 database: `npx wrangler d1 create channel-30`.
+2. Put the returned database ID in `wrangler.jsonc`. Set `ALLOWED_ORIGINS` to the frontend HTTPS origin(s), comma separated. Leave `DEV_DEMO` at `false`.
+3. Configure Worker secrets using `npx wrangler secret put NAME`: `GUEST_SECRET`, `COLLECTOR_SECRET`, and `YOUTUBE_API_KEY`. Generate independent strong secrets. Never commit `.dev.vars` or keys.
+4. Run `npm run db:remote`, then `npm run deploy:api`. Free SQLite Durable Objects are used; no paid plan is required by this configuration.
+5. Protect `/api/admin*` with a Cloudflare Access application. Set `ACCESS_TEAM_DOMAIN` to `your-team.cloudflareaccess.com` and `ACCESS_AUD` to its audience tag. The Worker verifies the signature, issuer, audience, and expiry, including direct requests to the Worker origin. Admin routes fail closed without Access configuration; localhost simulation is the sole development exception.
+6. Optionally enable Turnstile: set Worker `TURNSTILE_SECRET` and frontend `VITE_TURNSTILE_SITE_KEY`. Guest creation and submissions then require a challenge. IP/guest/action limits always apply.
+
+The scheduled Cloudflare maintenance job expires stale imported metadata and prunes retained records. It **does not search YouTube**. Configure free-tier usage monitoring, leave paid overages disabled, and measure Worker CPU with real import batches. Initial imports are bounded to ten records/32 KiB. If measured CPU exceeds the tier limit, lower collector import size.
+
+## Deploy the static frontend
+
+Set `VITE_API_BASE` to your HTTPS Worker origin. Never put API secrets in `VITE_*` variables.
+
+**Cloudflare Pages:** connect this GitHub repository; build command `npm run build`, output directory `dist`, Node version 24. Set `VITE_API_BASE` in Pages environment variables. Alternatively build locally and run `npm run deploy:pages` with your Pages project name.
+
+**GitHub Pages:** set repository variable `VITE_API_BASE`, enable Pages with GitHub Actions as source, then manually run the Deploy GitHub Pages workflow. It builds assets under the repository base path and uses hash routes. Private-repository Pages availability depends on your GitHub plan; Cloudflare Pages works without changing this repository’s visibility. The worker remains on Cloudflare in either case. Test invite URLs after deploying.
+
+## Install the automatic collector
+
+1. Create a standalone Google Apps Script project. Copy `collector/Collector.gs` into it and use `collector/appsscript.json` as the manifest (enable manifest visibility in settings).
+2. Enable the advanced **YouTube Data API v3** service and the API in the linked Google Cloud project. A standard project makes quotas easier to inspect. Collector and live-submission credentials should belong to the same quota-managed application.
+3. In Script Properties, set `API_BASE` to the HTTPS Worker origin and `COLLECTOR_SECRET` to the same secret stored in the Worker. Optionally set `PLAYLIST_IDS` to a JSON array of public comedy playlist IDs. Without this property, search discovery still works.
+4. Run `collectVideos` once, authorize the read-only YouTube service/external requests, and verify the collection health page. Run `installCollector` to install the six-hour trigger.
+
+The script runs on Google’s servers, not your Cloudflare request path. It refreshes up to 250 existing IDs first, makes up to five video searches and five playlist-page requests, inspects at most 500 candidate IDs, and imports in batches of ten. It saves a pending payload before uploading, retries it with the same ID after failure, advances playlist cursors after acknowledged imports, and prevents concurrent runs. A four-minute target gives headroom below the six-minute execution limit. Daily budgets cap search at 20 calls and other collector API reads at 2,000; verify the project’s actual quota in Google Cloud.
+
+Eligible discoveries are accepted **automatically**, with no editorial queue. Duration, embeddability, public status, live/known age restrictions, known Made for Kids status, and blocked IDs determine eligibility. Searches provide a comedy focus, not a promise that every clip is funny or English. Unknown language remains unknown. Guests can report videos; removal blocks re-ingestion. No media download, transcription, headless-browser scraping, or AI moderation is used.
+
+At 10,000 videos, automatic expansion pauses while refreshes and guest links continue. Metadata refresh aims for 21 days; stale records leave discovery at 30 days and maintenance clears their expired provider metadata. Browsing and hand dealing operate on the catalogue and never invoke provider search. Compact candidate-ID pools are briefly cached by indexed duration rules and invalidated by a database version after catalogue/rating changes. Completed result records retain bracket and video IDs rather than copies of provider metadata.
+
+## Verification and operational limits
+
+Automated tests cover rounding boundaries, link validation, automatic eligibility, privacy, disjoint hands, reservations/replacements, every bracket size 2–16, tied/zero ballots, stale commands, idempotent ratings, host transfer, and expiry. The backend smoke test uses local Cloudflare runtime rather than mocks.
+
+Production acceptance still requires your provider credentials and deployments: measure Worker CPU, verify YouTube ads/autoplay/buffering and very short videos on iPhone Safari/Android Chrome, test a real 16-person session, and verify both hosting targets. Simulated playback cannot verify these. YouTube controls and branding remain visible; playback synchrony is best-effort, and each viewer must finish before voting.
+
+Guest-only participation cannot establish one human per credential. Server-issued tokens, deduplication, IP/guest rate limits and optional Turnstile reduce casual manipulation. No account, voice-chat, upload, prize, or monetization feature is included.
+
+## Source map
+
+`shared/` contains provider eligibility and the game engine. `worker/` contains authenticated APIs, rooms, catalogue, and rate limits. `src/` contains the responsive interface and visible YouTube adapter. `collector/` runs discovery externally. `migrations/` defines D1. `.github/workflows/` performs checks and optional Pages publication, not live data collection.
+
+Provider documentation: [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas), [YouTube search](https://developers.google.com/youtube/v3/docs/search/list), [YouTube policies](https://developers.google.com/youtube/terms/developer-policies), [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/).

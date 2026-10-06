@@ -1,0 +1,8 @@
+GUEST_SECRET=replace-with-a-long-random-local-secret
+COLLECTOR_SECRET=replace-with-a-separate-random-local-secret
+YOUTUBE_API_KEY=
+DEV_DEMO=true
+# Production only: configure an Access application protecting /api/admin/*.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=
+TURNSTILE_SECRET=

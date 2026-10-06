@@ -1,0 +1,314 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Play,
+  RotateCcw,
+  Volume2,
+  AlertCircle,
+  Radio,
+  Pause,
+} from "lucide-react";
+import type { Video } from "../shared/model";
+type Props = {
+  video?: Video;
+  roundId?: string;
+  startAt?: number;
+  offset?: number;
+  onReady?: () => void;
+  onEnded?: () => void;
+  onError?: () => void;
+  privateView?: boolean;
+};
+let apiPromise: Promise<void> | undefined;
+function youtubeAPI() {
+  if ((window as any).YT?.Player) return Promise.resolve();
+  if (!apiPromise)
+    apiPromise = new Promise((resolve) => {
+      (window as any).onYouTubeIframeAPIReady = () => resolve();
+      const script = document.createElement("script");
+      script.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(script);
+    });
+  return apiPromise;
+}
+export function Player({
+  video,
+  roundId,
+  startAt,
+  offset = 0,
+  onReady,
+  onEnded,
+  onError,
+  privateView,
+}: Props) {
+  const host = useRef<HTMLDivElement>(null),
+    player = useRef<any>(undefined);
+  const callbacks = useRef({ onReady, onEnded, onError });
+  callbacks.current = { onReady, onEnded, onError };
+  const [enabled, setEnabled] = useState(false),
+    [blocked, setBlocked] = useState(false),
+    [playing, setPlaying] = useState(false),
+    [done, setDone] = useState(false),
+    [progress, setProgress] = useState(0),
+    [drift, setDrift] = useState(false);
+  const start = useRef(0),
+    endSent = useRef(false);
+  useEffect(() => {
+    endSent.current = false;
+    setDone(false);
+    setProgress(0);
+    setPlaying(false);
+    setBlocked(false);
+  }, [video?.id, roundId]);
+  useEffect(() => {
+    if (!video || video.demo || !enabled) return;
+    let disposed = false;
+    void youtubeAPI().then(() => {
+      if (disposed || !host.current) return;
+      host.current.innerHTML = "";
+      const div = document.createElement("div");
+      host.current.appendChild(div);
+      player.current = new (window as any).YT.Player(div, {
+        videoId: video.id,
+        width: "100%",
+        height: "100%",
+        playerVars: { playsinline: 1, origin: location.origin, autoplay: 0 },
+        events: {
+          onReady: () => callbacks.current.onReady?.(),
+          onStateChange: (e: any) => {
+            setPlaying(e.data === 1);
+            if (e.data === 0 && !endSent.current) {
+              endSent.current = true;
+              setDone(true);
+              callbacks.current.onEnded?.();
+            }
+          },
+          onAutoplayBlocked: () => setBlocked(true),
+          onError: () => {
+            setBlocked(true);
+            callbacks.current.onError?.();
+          },
+        },
+      });
+    });
+    return () => {
+      disposed = true;
+      player.current?.destroy();
+      player.current = undefined;
+    };
+  }, [video?.id, video?.demo, enabled, roundId]);
+  useEffect(() => {
+    if (enabled && video?.demo) callbacks.current.onReady?.();
+  }, [enabled, video?.id, video?.demo, roundId]);
+  useEffect(() => {
+    if (!enabled || !video || !startAt || done) return;
+    const target = startAt - offset;
+    const timer = setTimeout(
+      () => {
+        start.current = Date.now();
+        if (video.demo) setPlaying(true);
+        else {
+          player.current?.playVideo();
+          const late = (Date.now() - target) / 1000;
+          if (video.duration > 3 && late > 1) setDrift(true);
+        }
+      },
+      Math.max(0, target - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [startAt, offset, enabled, video?.id, video?.demo, roundId]);
+  useEffect(() => {
+    if (!playing || !video) return;
+    const timer = setInterval(() => {
+      const elapsed = video.demo
+        ? (Date.now() - start.current) / 1000
+        : player.current?.getCurrentTime?.() || 0;
+      setProgress(Math.min(1, elapsed / video.duration));
+      if (video.demo && elapsed >= video.duration && !endSent.current) {
+        endSent.current = true;
+        setPlaying(false);
+        setDone(true);
+        callbacks.current.onEnded?.();
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [playing, video]);
+  useEffect(() => {
+    if (
+      !enabled ||
+      !startAt ||
+      !video ||
+      video.demo ||
+      video.duration <= 3 ||
+      done
+    )
+      return;
+    const timer = setInterval(() => {
+      const elapsed = (Date.now() + offset - startAt) / 1000,
+        current = player.current?.getCurrentTime?.();
+      if (
+        elapsed > 1 &&
+        elapsed < video.duration &&
+        typeof current === "number"
+      )
+        setDrift(Math.abs(elapsed - current) > 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [enabled, startAt, offset, video?.id, video?.demo, video?.duration, done]);
+  function play() {
+    setEnabled(true);
+    setBlocked(false);
+    if (!video) return;
+    if (video.demo) {
+      setPlaying(true);
+      setDone(false);
+      endSent.current = false;
+      start.current = Date.now();
+    } else player.current?.playVideo();
+  }
+  function replay() {
+    endSent.current = false;
+    setDone(false);
+    if (video?.demo) {
+      start.current = Date.now();
+      setPlaying(true);
+    } else {
+      player.current?.seekTo(0, true);
+      player.current?.playVideo();
+    }
+  }
+  return (
+    <div className={`player-shell ${video?.demo ? "simulated" : ""}`}>
+      <div className="player-top">
+        <span>
+          <i className="red-dot" />{" "}
+          {privateView ? "PRIVATE PREVIEW" : "CHANNEL 30"}
+        </span>
+        <span>
+          {video ? `${String(video.bucket).padStart(2, "0")} SEC` : "TUNE IN"}
+        </span>
+      </div>
+      <div className="screen">
+        {!video ? (
+          <div className="idle-screen">
+            <div className="test-card">
+              <Radio size={54} strokeWidth={1.3} />
+            </div>
+            <span>Good things come in short clips.</span>
+            <p>Hit next channel. See what happens.</p>
+          </div>
+        ) : video.demo ? (
+          <div
+            className={`demo-scene scene-${video.bucket % 4} ${playing ? "moving" : ""}`}
+          >
+            <span className="demo-watermark">SIMULATED CLIP · LOCAL DEMO</span>
+            <div className="scene-cloud c1" />
+            <div className="scene-cloud c2" />
+            <div className="scene-floor" />
+            <div className="bird">
+              <div className="bird-body" />
+              <div className="bird-eye" />
+              <div className="bird-beak" />
+              <div className="bird-leg l1" />
+              <div className="bird-leg l2" />
+              <div className="bird-wing" />
+            </div>
+            <div className="scene-snack">✦</div>
+            <div className="demo-caption">
+              {playing
+                ? "“I have absolutely got this.”"
+                : done
+                  ? "…probably."
+                  : video.title}
+            </div>
+            {!enabled ? (
+              <button
+                className="play-circle"
+                onClick={() => {
+                  setEnabled(true);
+                  if (privateView) play();
+                }}
+                aria-label="Enable video player"
+              >
+                <Play fill="currentColor" size={30} />
+              </button>
+            ) : privateView && !playing && !startAt ? (
+              <button
+                className="play-circle"
+                onClick={play}
+                aria-label="Play sample clip"
+              >
+                <Play fill="currentColor" size={30} />
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="youtube-container" ref={host} />
+        )}
+        {video && !video.demo && !enabled ? (
+          <div className="enable-screen">
+            <Play size={38} />
+            <h3>Ready when you are.</h3>
+            <p>Enable the YouTube player to watch with sound.</p>
+            <button className="button coral" onClick={() => setEnabled(true)}>
+              Enable player
+            </button>
+          </div>
+        ) : null}
+        {blocked ? (
+          <div className="player-notice">
+            <AlertCircle size={18} /> Playback needs your attention.{" "}
+            <button onClick={play}>Tap to play</button>
+          </div>
+        ) : null}
+      </div>
+      <div className="player-bottom">
+        <span>
+          <Volume2 size={16} />
+          {video?.demo ? "Demo audio off" : "Sound & captions in player"}
+        </span>
+        <div className="mini-progress">
+          <i style={{ width: `${progress * 100}%` }} />
+        </div>
+        <span>
+          {video
+            ? `${Math.floor(progress * video.duration)} / ${video.duration}s`
+            : "0 / 30s"}
+        </span>
+        {privateView && video ? (
+          <button
+            onClick={
+              playing
+                ? () => {
+                    player.current?.pauseVideo();
+                    setPlaying(false);
+                  }
+                : done
+                  ? replay
+                  : play
+            }
+            aria-label={playing ? "Pause" : "Replay"}
+          >
+            {playing ? <Pause size={16} /> : <RotateCcw size={16} />}
+          </button>
+        ) : null}
+      </div>
+      {drift && video && video.duration > 3 ? (
+        <button
+          className="resync"
+          onClick={() => {
+            player.current?.seekTo(
+              Math.max(
+                0,
+                (Date.now() + offset - (startAt || Date.now())) / 1000,
+              ),
+              true,
+            );
+            setDrift(false);
+          }}
+        >
+          Resync to room
+        </button>
+      ) : null}
+    </div>
+  );
+}
