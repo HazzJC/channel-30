@@ -50,6 +50,7 @@ function signedPost_(path, data) {
   var signature = Utilities.computeHmacSha256Signature(
     stamp + "." + path + "." + body,
     p.getProperty("COLLECTOR_SECRET"),
+    Utilities.Charset.UTF_8,
   )
     .map(function (b) {
       return ("0" + ((b + 256) % 256).toString(16)).slice(-2);
@@ -59,8 +60,9 @@ function signedPost_(path, data) {
     p.getProperty("API_BASE").replace(/\/$/, "") + path,
     {
       method: "post",
-      contentType: "application/json",
-      payload: body,
+      contentType: "application/json; charset=utf-8",
+      // Sign and send exactly the same UTF-8 bytes, including emoji in video titles.
+      payload: Utilities.newBlob(body).getBytes(),
       headers: { "X-Timestamp": stamp, "X-Signature": signature },
       muteHttpExceptions: true,
     },

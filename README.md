@@ -2,6 +2,18 @@
 
 Channel surf short comedy, watch with friends, or draft a video to win a knockout tournament. Static React/TypeScript frontend, Cloudflare Workers + SQLite Durable Objects + D1 backend, Google Apps Script metadata collector. No Sites dependency.
 
+## Deployment
+
+Frontend: https://channel-30.pages.dev
+
+API: https://channel-30-api.harryjameschapman.workers.dev
+
+Google project: `Chathistoryanalysis` (`gen-lang-client-0202952689`). Collector: [Channel 30 Collector](https://script.google.com/home/projects/1YOCc0Nef0fEPlPmvbN_6JdwbJZpcfI6yNVhUEA_3zvVjUklFKzInMwUU/edit). Worker secrets and Script Properties are managed outside Git. D1 production configuration is recorded in `wrangler.jsonc`.
+
+The collector is authorized and its `collectVideos` trigger runs every six hours. The first successful run on 6 October 2026 inspected 306 candidate IDs in 33 seconds. After the initial playlist bootstrap and this run, the catalogue contained 291 eligible videos, of which 216 matched English/unknown-language discovery. Accepted/refreshed counts are metadata writes, not necessarily new unique videos. Some individual duration buckets still have little or no supply; the capacity check prevents unavailable random-hand games.
+
+Administration is restricted to the owner's email through Cloudflare Access. [Sign in](https://channel-30-api.harryjameschapman.workers.dev/api/admin), then open the frontend Admin screen. Cloudflare Pages was deployed directly; GitHub Actions currently runs verification and provides an optional GitHub Pages deployment workflow.
+
 ## Run locally
 
 Node 24 or later is recommended.
@@ -15,7 +27,7 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. The API runs on port 8787. Local setup writes ignored random credentials and enables 180 clearly labelled **simulated clips**. These are not actual YouTube discoveries and cannot be used to assess provider playback reliability. Use separate browsers/browser profiles to test different guest identities; tabs in one profile deliberately share an identity.
 
-`npm test` runs 40 game, eligibility, and collector tests. `npm run smoke` tests the running local backend, a two-person tournament, a full 16-player private deal, replaceable ratings, signed imports, and persistence. `npm run build` type-checks and generates `dist/`. `npm run deploy:api` checks production configuration before deploying.
+`npm test` runs 41 game, eligibility, and collector tests. `npm run smoke` tests the running local backend, a two-person tournament, a full 16-player private deal, replaceable ratings, signed imports, and persistence. `npm run build` type-checks and generates `dist/`. `npm run deploy:api` checks production configuration before deploying.
 
 ## Product rules
 
@@ -62,7 +74,9 @@ At 10,000 videos, automatic expansion pauses while refreshes and guest links con
 
 Automated tests cover rounding boundaries, link validation, automatic eligibility, privacy, disjoint hands, reservations/replacements, every bracket size 2–16, tied/zero ballots, stale commands, idempotent ratings, host transfer, and expiry. The backend smoke test uses local Cloudflare runtime rather than mocks.
 
-Production acceptance still requires your provider credentials and deployments: measure Worker CPU, verify YouTube ads/autoplay/buffering and very short videos on iPhone Safari/Android Chrome, test a real 16-person session, and verify both hosting targets. Simulated playback cannot verify these. YouTube controls and branding remain visible; playback synchrony is best-effort, and each viewer must finish before voting.
+Production checks verified real automatic imports, a successful collector health checkpoint, the six-hour trigger, a 216-video English-focused capacity check, visible YouTube playback, a saved room/public rating, and anonymous administration rejection. The owner verified authenticated administration and successful collector health in a regular browser. Thirty-two Apps Script import requests measured 1–6 ms of Worker CPU with no runtime exceptions, below the free-tier limit in this sample. Signed imports use explicit UTF-8 for titles containing emoji or non-Latin characters.
+
+Remaining beta checks: YouTube ads/autoplay/buffering and very short videos on iPhone Safari/Android Chrome, a real 16-person session, and actual GitHub Pages publication. Simulated playback cannot verify these. YouTube controls and branding remain visible; playback synchrony is best-effort, and each viewer must finish before voting.
 
 Guest-only participation cannot establish one human per credential. Server-issued tokens, deduplication, IP/guest rate limits and optional Turnstile reduce casual manipulation. No account, voice-chat, upload, prize, or monetization feature is included.
 

@@ -6,3 +6,8 @@ dist/
 .env.production.local
 *.log
 coverage/
+.clasp.json
+.clasprc.json
+collector/Setup.local.gs
+
+.production-secrets.local.json

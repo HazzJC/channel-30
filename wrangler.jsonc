@@ -1,6 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "channel-30-api",
+  "workers_dev": true,
+  "preview_urls": false,
+  "account_id": "c9f7bab8db4dfe3c5cd2331d475b8eeb",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-05",
   "durable_objects": {
@@ -16,14 +19,16 @@
     {
       "binding": "DB",
       "database_name": "channel-30",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "2860dd9b-4998-496b-9402-586cc6ab47d2",
       "migrations_dir": "migrations",
     },
   ],
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
+    "ALLOWED_ORIGINS": "https://channel-30.pages.dev",
     "DEV_DEMO": "false",
     "CATALOGUE_TARGET": "10000",
+    "ACCESS_TEAM_DOMAIN": "noisy-silence-cf98.cloudflareaccess.com",
+    "ACCESS_AUD": "09856e7ea46caabe172caf408d3e6cac521926ac6289e1cd07b578aa5bfc3548",
   },
   "triggers": { "crons": ["17 3 * * *"] },
   "observability": { "enabled": true },

@@ -12,7 +12,7 @@ import {
 import { Discover, Leaderboard, TournamentIntro } from "./Catalogue";
 import { RoomSetup } from "./Setup";
 import { Room } from "./Room";
-import { authed, navigate, request } from "./api";
+import { API, authed, navigate, request } from "./api";
 export default function App() {
   const [route, setRoute] = useState(location.hash.slice(1) || "discover"),
     [setup, setSetup] = useState<"browse" | "tournament">(),
@@ -288,7 +288,18 @@ function Admin() {
       </section>
       {error ? (
         <div className="error" role="alert">
-          {error}
+          <p>{error}</p>
+          <a
+            className="button outline small"
+            href={`${API}/api/admin`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Sign in to administration
+          </a>{" "}
+          <button className="button outline small" onClick={load}>
+            Refresh health
+          </button>
         </div>
       ) : null}
       {data ? (

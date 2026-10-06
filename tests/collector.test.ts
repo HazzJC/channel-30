@@ -44,14 +44,22 @@ function harness() {
       ],
       base64Encode: (s: string) => Buffer.from(s).toString("base64"),
       base64Decode: (s: string) => [...Buffer.from(s, "base64")],
-      newBlob: (b: number[]) => ({
+      newBlob: (b: number[] | string) => ({
         getDataAsString: () => Buffer.from(b).toString("utf8"),
+        getBytes: () => [...Buffer.from(b)],
       }),
     },
     UrlFetchApp: {
       fetch: (url: string, options: any) => {
         const path = new URL(url).pathname;
-        const data = JSON.parse(options.payload);
+        const body = Buffer.from(options.payload).toString("utf8");
+        const data = JSON.parse(body);
+        expect(options.contentType).toBe("application/json; charset=utf-8");
+        expect(options.headers["X-Signature"]).toBe(
+          createHmac("sha256", "test-only-secret")
+            .update(options.headers["X-Timestamp"] + "." + path + "." + body)
+            .digest("hex"),
+        );
         posts.push({ path, data, headers: options.headers });
         if (failImport && path.endsWith("/import"))
           throw new Error("Temporary network failure");
@@ -122,6 +130,12 @@ function harness() {
 }
 
 describe("external collector budgets and checkpoints", () => {
+  it("authenticates the transmitted UTF-8 bytes of multilingual video titles", () => {
+    const h = harness();
+    const data = { batchId: "unicode-post", items: [{ title: "猫 😂 café" }] };
+    h.context.signedPost_("/api/collector/import", data);
+    expect(h.posts[0].data).toEqual(data);
+  });
   it("advances playlist pagination only after its candidates were acknowledged", () => {
     const h = harness();
     h.properties.set("PLAYLIST_IDS", '["playlist"]');

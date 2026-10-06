@@ -1,5 +1,11 @@
 import { readFileSync } from "node:fs";
-const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
+import { parse } from "jsonc-parser";
+const errors = [];
+const config = parse(readFileSync("wrangler.jsonc", "utf8"), errors, {
+  allowTrailingComma: true,
+});
+if (errors.length)
+  throw new Error("The Wrangler configuration contains invalid JSONC.");
 if (config.vars.DEV_DEMO !== "false")
   throw new Error("Production must disable simulated clips.");
 if (
