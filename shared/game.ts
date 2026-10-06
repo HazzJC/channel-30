@@ -2,6 +2,7 @@ import {
   eligible,
   shuffle,
   validateSettings,
+  votingTime,
   type Command,
   type Entry,
   type Match,
@@ -419,8 +420,13 @@ export function command(
     case "ended": {
       requirePhase("playing", "countdown");
       const r = round();
-      if (!r.startedAt || now < r.startedAt + r.video.duration * 800)
-        throw new Error("Playback has not finished yet.");
+      if (
+        !r.startedAt ||
+        now < r.startedAt + votingTime(r.video.duration) * 1000
+      )
+        throw new Error("Playback has not reached voting time yet.");
+      if (!r.expected.includes(guest))
+        throw new Error("You are not a viewer in this playback round.");
       if (r.expected.includes(guest) && !r.ended.includes(guest))
         r.ended.push(guest);
       if (s.settings.mode === "tournament") {
@@ -457,7 +463,7 @@ export function command(
       break;
     }
     case "rate": {
-      requirePhase("rating", "results");
+      requirePhase("playing", "rating", "results");
       const r = round();
       if (
         s.settings.mode !== "browse" ||
@@ -466,7 +472,7 @@ export function command(
         c.score! < 1 ||
         c.score! > 5
       )
-        throw new Error("Watch the whole clip, then rate from 1 to 5.");
+        throw new Error("Watch until voting opens, then rate from 1 to 5.");
       s.ratings[r.video.id] ??= {};
       s.ratings[r.video.id][guest] = c.score!;
       s.outbox.push({

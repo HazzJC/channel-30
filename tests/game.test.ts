@@ -7,6 +7,7 @@ import {
   parseDuration,
   rank,
   youtubeId,
+  votingTime,
   type RoomState,
   type Video,
 } from "../shared/model";
@@ -284,7 +285,70 @@ describe("watchparty lifecycle", () => {
     act(s, "p0", "start", { roundId: s.round!.id }, now);
     expect(() =>
       act(s, "p0", "ended", { roundId: s.round!.id }, now + 7000),
-    ).toThrow(/not finished/);
+    ).toThrow(/voting time/);
+  });
+  for (const [duration, threshold] of [
+    [1, 1],
+    [2, 2],
+    [3, 1],
+    [10, 8],
+    [20, 18],
+    [30, 27],
+    [10.4, 8.4],
+  ])
+    it(`unlocks a ${duration}s clip at ${threshold}s without an end event`, () => {
+      const s = setup();
+      s.settings.mode = "browse";
+      act(s, "p0", "next");
+      s.round!.video = { ...s.round!.video, duration };
+      const now = Date.now(),
+        roundId = s.round!.id;
+      for (const id of ["p0", "p1"]) act(s, id, "ready", { roundId }, now);
+      act(s, "p0", "start", { roundId }, now);
+      const unlock = s.round!.startedAt! + threshold * 1000;
+      expect(() => act(s, "p0", "ended", { roundId }, unlock - 1)).toThrow(
+        /voting time/,
+      );
+      act(s, "p0", "ended", { roundId }, unlock);
+      act(s, "p0", "rate", { roundId, score: 4 }, unlock);
+      expect(s.phase).toBe("playing"); // The buffered second viewer can still finish.
+      expect(roomView(s, "p0").myRating).toBe(4);
+      expect(() => act(s, "p1", "rate", { roundId, score: 5 }, unlock)).toThrow(
+        /Watch until/,
+      );
+      act(s, "p1", "ended", { roundId }, unlock);
+      expect(s.phase).toBe("rating");
+      act(s, "p1", "rate", { roundId, score: 5 }, unlock);
+      expect(s.phase).toBe("results");
+    });
+  it("opens tournament ballots after both outro thresholds and keeps them separate from ratings", () => {
+    const s = setup();
+    s.settings.format = "favourite";
+    act(s, "p0", "deal");
+    for (const [id, video] of [
+      ["p0", videos[29]],
+      ["p1", videos[9]],
+    ] as const)
+      act(s, id, "nominate", { videoId: video.id });
+    act(s, "p0", "lock");
+    let now = Date.now();
+    for (let clip = 0; clip < 2; clip++) {
+      const roundId = s.round!.id;
+      for (const id of ["p0", "p1"]) act(s, id, "ready", { roundId }, now);
+      act(s, "p0", "start", { roundId }, now);
+      now = s.round!.startedAt! + votingTime(s.round!.video.duration) * 1000;
+      for (const id of ["p0", "p1"]) act(s, id, "ended", { roundId }, now);
+      if (!clip) act(s, "p0", "advance", {}, now);
+    }
+    expect(s.phase).toBe("voting");
+    act(
+      s,
+      "p0",
+      "vote",
+      { matchId: s.matches[0].id, choice: s.matches[0].a },
+      now,
+    );
+    expect(s.outbox).toEqual([]);
   });
   it("deduplicates commands and replaces ratings instead of multiplying them", () => {
     const s = setup();

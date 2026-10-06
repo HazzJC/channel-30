@@ -526,7 +526,9 @@ function ConnectedRoom({ id }: { id: string }) {
                   Continue without unavailable viewers
                 </button>
               ) : null}
-              {!tournament && ["rating", "results"].includes(room.phase) ? (
+              {!tournament &&
+              (["rating", "results"].includes(room.phase) ||
+                (room.phase === "playing" && round.ended.includes(guestId))) ? (
                 <div className="rating-section">
                   <span className="eyebrow">YOUR LAUGH COUNTS</span>
                   <h3>How funny was that?</h3>

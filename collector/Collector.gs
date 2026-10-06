@@ -8,19 +8,35 @@ var C30 = {
   importSize: 10,
   dailySearches: 20,
   dailyReads: 2000,
+  // Public upload playlists from surreal animation and absurdist micro-comedy creators.
+  // Duration/status checks still apply to every entry; these are sources, not endorsements.
+  playlists: ["UUYBP_TtboAYP28U3ZVNM9Ig", "UUzNZlJzmjomyl00ewlxHqOA", "UUUzzFuijK8WH4zdbVu33BvA", "UUe_ijwgvhtHQwQ55vsXDY8w", "UUq6aw03lNILzV96UvEAASfQ", "UUGbAYkJw4Xf_DWtRLpEqm6g"],
   queries: [
-    "short funny sketch",
-    "visual comedy short",
-    "funny animals short",
-    "absurd funny moment",
-    "quick punchline",
-    "funny five seconds",
-    "funny ten seconds",
-    "short comedy fail",
-    "tiny comedy sketch",
-    "unexpected funny clip",
+    "surreal shitpost",
+    "obscure meme",
+    "absurdist meme",
+    "low context meme",
+    "surreal animation meme",
+    "esoteric meme",
+    "nonsense shitpost",
+    "experimental comedy animation",
+    "weird internet artifact meme",
+    "absurdist comedy clip",
+    "surreal video edit",
+    "obscure shitpost",
   ],
 };
+// One-time preference migration: old broad playlists cannot silently keep feeding the app.
+// Leaves credentials, the trigger, pending imports and daily quota counters untouched.
+function configureAbsurdistDiscovery() {
+  var p = requireConfig_(), migrating = p.getProperty("DISCOVERY_PROFILE") !== "absurdist-v1";
+  p.setProperty("DISCOVERY_PROFILE", "absurdist-v1");
+  p.setProperty("PLAYLIST_IDS", JSON.stringify(C30.playlists));
+  if (migrating) {
+    p.setProperty("rotation", "0");
+    p.setProperty("playlistCursor", "0");
+  }
+}
 function installCollector() {
   requireConfig_();
   ScriptApp.getProjectTriggers()
@@ -219,6 +235,7 @@ function collectVideos() {
       searches: 0,
       playlistPages: 0,
       refreshed: 0,
+      profile: "absurdist-v1",
     };
   try {
     var p = requireConfig_(),
@@ -251,29 +268,38 @@ function collectVideos() {
     for (var q = 0; q < C30.searches && Date.now() < deadline; q++) {
       var offset = rotation + q,
         params = {
-          q: C30.queries[offset % C30.queries.length],
+          q: C30.queries[offset % C30.queries.length] + " -compilation -animals -pets -brainrot -skibidi -\"vine boom\" -\"sound effect\"",
           type: "video",
           videoDuration: "short",
           videoEmbeddable: "true",
           safeSearch: "strict",
           relevanceLanguage: "en",
           maxResults: 50,
-          order: ["relevance", "date", "viewCount"][offset % 3],
+          order: ["relevance", "date", "relevance"][offset % 3],
           fields: "items(id/videoId)",
         };
       // Rotate broad and recent date windows; relevanceLanguage is a preference, not a guarantee.
-      if (offset % 4 !== 0)
+      if (offset % 4 === 3)
         params.publishedAfter = new Date(
           start - [7, 30, 365][offset % 3] * 86400000,
         ).toISOString();
-      var response = youtube_("Search", "snippet", params);
+      var response;
+      try {
+        response = youtube_("Search", "snippet", params);
+      } catch (e) {
+        if (String(e.message || e).indexOf("search daily collection budget reached") >= 0) {
+          stats.searchBudgetReached = true;
+          break; // Still inspect candidates already found and harvest configured playlists.
+        }
+        throw e;
+      }
       (response.items || []).forEach(function (item) {
         add(item.id.videoId);
       });
       stats.searches++;
     }
-    p.setProperty("rotation", String(rotation + C30.searches));
-    var playlists = JSON.parse(p.getProperty("PLAYLIST_IDS") || "[]"),
+    p.setProperty("rotation", String(rotation + stats.searches));
+    var playlists = p.getProperty("DISCOVERY_PROFILE") === "absurdist-v1" ? JSON.parse(p.getProperty("PLAYLIST_IDS") || "[]") : [],
       cursor = Number(p.getProperty("playlistCursor") || 0),
       updates = [];
     if (!Array.isArray(playlists))
@@ -306,7 +332,7 @@ function collectVideos() {
       }
     }
     stats.inspected = ids.length;
-    stats.accepted = inspect_(ids, "automatic", runId, deadline);
+    stats.accepted = inspect_(ids, "automatic:absurdist-v1", runId, deadline);
     // Advance playlist cursors only after all relevant imports were acknowledged.
     updates.forEach(function (u) {
       if (u.value) p.setProperty(u.key, u.value);

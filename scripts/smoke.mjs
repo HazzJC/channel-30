@@ -167,6 +167,60 @@ try {
   assert.equal((await signed("/api/collector/import", batch)).duplicate, true);
   const found = await api("/api/catalogue?kind=exact&min=6&max=6&limit=100");
   assert.ok(found.videos.find((v) => v.id === item.id));
+  const preferenceItem = {
+    ...item,
+    id: "prefe" + randomUUID().replaceAll("-", "").slice(0, 6),
+  };
+  await signed("/api/collector/import", {
+    batchId: randomUUID(),
+    source: "automatic",
+    items: [preferenceItem],
+  });
+  await signed("/api/collector/import", {
+    batchId: randomUUID(),
+    source: "refresh",
+    items: [preferenceItem],
+  });
+  assert.equal(
+    (await api("/api/catalogue?kind=exact&min=6&max=6&limit=100")).videos.some(
+      (v) => v.id === preferenceItem.id,
+    ),
+    false,
+    "Refresh must not restore the generic feed.",
+  );
+  preferenceItem.snippet = {
+    ...preferenceItem.snippet,
+    title: "an inexplicable rectangle",
+  };
+  await signed("/api/collector/import", {
+    batchId: randomUUID(),
+    source: "automatic:absurdist-v1",
+    items: [preferenceItem],
+  });
+  assert.equal(
+    (await api("/api/catalogue?kind=exact&min=6&max=6&limit=100")).videos.some(
+      (v) => v.id === preferenceItem.id,
+    ),
+    true,
+  );
+  preferenceItem.snippet.title = "funny animal compilation";
+  await signed("/api/collector/import", {
+    batchId: randomUUID(),
+    source: "automatic:absurdist-v1",
+    items: [preferenceItem],
+  });
+  await signed("/api/collector/import", {
+    batchId: randomUUID(),
+    source: "refresh",
+    items: [preferenceItem],
+  });
+  assert.equal(
+    (await api("/api/catalogue?kind=exact&min=6&max=6&limit=100")).videos.some(
+      (v) => v.id === preferenceItem.id,
+    ),
+    false,
+    "Filtered metadata must stay outside discovery after refresh.",
+  );
   await api("/api/admin/block", {
     videoId: item.id,
     reason: "Remove synthetic test metadata",

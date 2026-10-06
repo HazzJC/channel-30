@@ -199,6 +199,12 @@ export default function App() {
                   for the funniest. Last clip standing wins.
                 </p>
                 <p>
+                  Voting opens with two seconds or 10% left, whichever is
+                  longer. Clips of two seconds or less play in full. Browse
+                  viewers can rate while the rest of the room catches up;
+                  tournament voting waits for both contenders.
+                </p>
+                <p>
                   Exact lengths use rounded buckets. Maximum and range rules use
                   reported video duration before rounding.
                 </p>
@@ -314,6 +320,20 @@ function Admin() {
                     : "Last run needs attention"}
                 </strong>
                 <p>{new Date(data.health.at).toLocaleString()}</p>
+                <p>
+                  Discovery:{" "}
+                  {data.health.profile === "absurdist-v1"
+                    ? "Obscure memes & absurdist humour"
+                    : "Legacy collection"}{" "}
+                  · {data.health.searches || 0} searches ·{" "}
+                  {data.health.playlistPages || 0} playlist pages
+                </p>
+                {data.health.searchBudgetReached ? (
+                  <p>
+                    Search budget reached. Refreshes and playlist discovery
+                    continue within their own limits.
+                  </p>
+                ) : null}
                 <p>
                   Last successful collection:{" "}
                   {data.lastSuccess

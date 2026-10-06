@@ -145,7 +145,7 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
           <p>
             The funniest videos, one second at a time.
             <br />
-            Tune into something unexpected.
+            Obscure memes. Surreal edits. Beautiful nonsense.
           </p>
         </div>
         <div className="hero-stamp">

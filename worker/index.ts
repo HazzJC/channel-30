@@ -14,6 +14,7 @@ import {
   verify,
 } from "./auth";
 import { decode, invalidate, pool, seedDemo, submit } from "./catalogue";
+import { DISCOVERY_SOURCE, discoveryMatches } from "../shared/discovery";
 import { HttpError, json, type Env } from "./env";
 export { WatchRoom, RateLimiter } from "./room";
 async function readBody(req: Request, max = 32768) {
@@ -109,10 +110,18 @@ async function route(req: Request, env: Env) {
           );
           continue;
         }
+        const discoveryEnabled =
+          v.source === "automatic" ||
+          v.source === "refresh" ||
+          v.source === "setup:public-comedy-playlists"
+            ? 0
+            : v.source === DISCOVERY_SOURCE && !discoveryMatches(item)
+              ? 0
+              : 1;
         // Refresh existing records even at the expansion target; guest submissions remain available.
         statements.push(
           env.DB.prepare(
-            `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo) SELECT ?,?,?,?,?,?,?,?,?,1,0 WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) AND ((SELECT COUNT(*) FROM videos)<? OR EXISTS(SELECT 1 FROM videos WHERE id=?)) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=excluded.source,validated_at=excluded.validated_at,active=1 WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
+            `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo,discovery_enabled) SELECT ?,?,?,?,?,?,?,?,?,1,0,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) AND ((SELECT COUNT(*) FROM videos)<? OR EXISTS(SELECT 1 FROM videos WHERE id=?)) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=CASE WHEN excluded.source='refresh' OR videos.source='guest' THEN videos.source ELSE excluded.source END,validated_at=excluded.validated_at,active=1,discovery_enabled=CASE WHEN excluded.source='refresh' OR videos.source='guest' THEN videos.discovery_enabled ELSE excluded.discovery_enabled END WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
           ).bind(
             v.id,
             v.title,
@@ -123,6 +132,7 @@ async function route(req: Request, env: Env) {
             v.language,
             v.source,
             v.validatedAt,
+            discoveryEnabled,
             v.id,
             Number(env.CATALOGUE_TARGET) || 10000,
             v.id,
@@ -204,7 +214,7 @@ async function route(req: Request, env: Env) {
             "SELECT value FROM collector_state WHERE key='health'",
           ).first<string>("value"),
           env.DB.prepare(
-            "SELECT bucket,COUNT(*) count FROM videos WHERE active=1 AND validated_at>? GROUP BY bucket",
+            "SELECT bucket,COUNT(*) count FROM videos WHERE active=1 AND discovery_enabled=1 AND validated_at>? GROUP BY bucket",
           )
             .bind(Date.now() - 30 * 86400000)
             .all(),

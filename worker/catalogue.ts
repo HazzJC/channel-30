@@ -56,7 +56,7 @@ export async function pool(
     rule.kind === "exact" ? "v.bucket = ?" : "v.duration BETWEEN ? AND ?";
   const args = rule.kind === "exact" ? [rule.max] : [rule.min, rule.max];
   const rows = await env.DB.prepare(
-    `SELECT v.*, COALESCE(r.count,0) count, r.average, r.sum, r.sessions FROM videos v LEFT JOIN (SELECT video_id, COUNT(*) count, AVG(score) average, SUM(score) sum, COUNT(DISTINCT session_id) sessions FROM ratings GROUP BY video_id) r ON r.video_id=v.id WHERE v.active=1 AND v.validated_at>=? AND ${clause} AND (?='any' OR v.language='unknown' OR v.language='none' OR v.language LIKE 'en%') ORDER BY v.id`,
+    `SELECT v.*, COALESCE(r.count,0) count, r.average, r.sum, r.sessions FROM videos v LEFT JOIN (SELECT video_id, COUNT(*) count, AVG(score) average, SUM(score) sum, COUNT(DISTINCT session_id) sessions FROM ratings GROUP BY video_id) r ON r.video_id=v.id WHERE v.active=1 AND v.discovery_enabled=1 AND v.validated_at>=? AND ${clause} AND (?='any' OR v.language='unknown' OR v.language='none' OR v.language LIKE 'en%') ORDER BY v.id`,
   )
     .bind(Date.now() - 30 * 86400000, ...args, language)
     .all();
@@ -82,7 +82,7 @@ export async function upsert(env: Env, v: Video) {
   if (exists) return false;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo) SELECT ?,?,?,?,?,?,?,?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=excluded.source,validated_at=excluded.validated_at,active=1 WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
+      `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo) SELECT ?,?,?,?,?,?,?,?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=excluded.source,validated_at=excluded.validated_at,active=1,discovery_enabled=1 WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
     ).bind(
       v.id,
       v.title,
@@ -105,7 +105,7 @@ export async function upsert(env: Env, v: Video) {
 }
 export async function submit(env: Env, id: string) {
   const cached = await env.DB.prepare(
-    "SELECT * FROM videos WHERE id=? AND active=1 AND validated_at>?",
+    "SELECT * FROM videos WHERE id=? AND active=1 AND discovery_enabled=1 AND validated_at>?",
   )
     .bind(id, Date.now() - 86400000)
     .first();
@@ -176,7 +176,7 @@ export async function seedDemo(env: Env) {
   const statements = Array.from({ length: 180 }, (_, i) => {
     const duration = (i % 30) + 1;
     return env.DB.prepare(
-      "INSERT OR IGNORE INTO videos VALUES(?,?,?,?,?,?,?,?,?,1,1)",
+      "INSERT OR IGNORE INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo) VALUES(?,?,?,?,?,?,?,?,?,1,1)",
     ).bind(
       `demo${String(i).padStart(7, "0")}`,
       titles[i % 10],

@@ -337,6 +337,13 @@ main {
   background: #343936;
   min-height: 220px;
 }
+.playback-hint {
+  margin: 0;
+  padding: 8px 15px;
+  font-size: 11px;
+  line-height: 1.5;
+  background: #f5f2e9;
+}
 .idle-screen {
   display: flex;
   flex-direction: column;

@@ -262,3 +262,7 @@ export function ruleLabel(r: LengthRule) {
 export function rank(sum: number, count: number) {
   return (sum + 30) / (count + 10);
 }
+// Clips <=2s need their full runtime; longer clips may leave an outro unwatched.
+export function votingTime(duration: number) {
+  return duration <= 2 ? duration : duration - Math.max(2, duration * 0.1);
+}

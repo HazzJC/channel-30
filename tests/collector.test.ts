@@ -139,6 +139,7 @@ describe("external collector budgets and checkpoints", () => {
   it("advances playlist pagination only after its candidates were acknowledged", () => {
     const h = harness();
     h.properties.set("PLAYLIST_IDS", '["playlist"]');
+    h.properties.set("DISCOVERY_PROFILE", "absurdist-v1");
     h.properties.set("page:playlist", "old-page");
     h.context.YouTube.PlaylistItems.list = () => ({
       nextPageToken: "next-page",
@@ -220,10 +221,38 @@ describe("external collector budgets and checkpoints", () => {
       JSON.stringify({ day: new Date().toISOString().slice(0, 10), count: 20 }),
     );
     const stats = h.context.collectVideos();
-    expect(stats.ok).toBe(false);
-    expect(stats.error).toMatch(/budget reached/);
+    expect(stats.ok).toBe(true);
+    expect(stats.searchBudgetReached).toBe(true);
     expect(h.metrics().searches).toBe(0);
     expect(h.metrics().releases).toBe(1);
+  });
+  it("changes discovery preferences without resetting the daily budget or credentials", () => {
+    const h = harness();
+    h.properties.set("PLAYLIST_IDS", '["legacy-generic-playlist"]');
+    h.properties.set("rotation", "100");
+    const quota = JSON.stringify({
+      day: new Date().toISOString().slice(0, 10),
+      count: 10,
+    });
+    h.properties.set("budget:search", quota);
+    h.context.configureAbsurdistDiscovery();
+    expect(h.properties.get("DISCOVERY_PROFILE")).toBe("absurdist-v1");
+    expect(JSON.parse(h.properties.get("PLAYLIST_IDS")!)).toEqual([
+      ...h.context.C30.playlists,
+    ]);
+    expect(h.properties.get("rotation")).toBe("0");
+    expect(h.properties.get("budget:search")).toBe(quota);
+    expect(h.properties.get("COLLECTOR_SECRET")).toBe("test-only-secret");
+    h.properties.set("rotation", "17");
+    h.properties.set("playlistCursor", "3");
+    h.context.configureAbsurdistDiscovery();
+    expect(h.properties.get("rotation")).toBe("17");
+    expect(h.properties.get("playlistCursor")).toBe("3");
+    const stats = h.context.collectVideos();
+    expect(stats.profile).toBe("absurdist-v1");
+    expect(h.posts.find((p) => p.path.endsWith("/import"))?.data.source).toBe(
+      "automatic:absurdist-v1",
+    );
   });
   it("does no work when another execution holds the lock", () => {
     const h = harness();

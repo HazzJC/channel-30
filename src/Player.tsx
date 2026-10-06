@@ -7,7 +7,7 @@ import {
   Radio,
   Pause,
 } from "lucide-react";
-import type { Video } from "../shared/model";
+import { votingTime, type Video } from "../shared/model";
 type Props = {
   video?: Video;
   roundId?: string;
@@ -51,9 +51,11 @@ export function Player({
     [progress, setProgress] = useState(0),
     [drift, setDrift] = useState(false);
   const start = useRef(0),
-    endSent = useRef(false);
+    endSent = useRef(false),
+    naturalEnd = useRef(false);
   useEffect(() => {
     endSent.current = false;
+    naturalEnd.current = false;
     setDone(false);
     setProgress(0);
     setPlaying(false);
@@ -75,12 +77,9 @@ export function Player({
         events: {
           onReady: () => callbacks.current.onReady?.(),
           onStateChange: (e: any) => {
+            if (e.data === 0) naturalEnd.current = true;
+            if (e.data === 1) naturalEnd.current = false;
             setPlaying(e.data === 1);
-            if (e.data === 0 && !endSent.current) {
-              endSent.current = true;
-              setDone(true);
-              callbacks.current.onEnded?.();
-            }
           },
           onAutoplayBlocked: () => setBlocked(true),
           onError: () => {
@@ -117,21 +116,41 @@ export function Player({
     return () => clearTimeout(timer);
   }, [startAt, offset, enabled, video?.id, video?.demo, roundId]);
   useEffect(() => {
-    if (!playing || !video) return;
+    if (!enabled || !video || (video.demo && !playing)) return;
     const timer = setInterval(() => {
       const elapsed = video.demo
         ? (Date.now() - start.current) / 1000
-        : player.current?.getCurrentTime?.() || 0;
+        : naturalEnd.current
+          ? video.duration
+          : player.current?.getCurrentTime?.() || 0;
       setProgress(Math.min(1, elapsed / video.duration));
-      if (video.demo && elapsed >= video.duration && !endSent.current) {
+      const threshold = votingTime(video.duration);
+      // Check media position, not time since play: buffering must not unlock votes.
+      // Also wait for the shared clock, so early manual previews cannot beat the server gate.
+      if (
+        elapsed >= threshold &&
+        (privateView ||
+          (startAt && Date.now() + offset >= startAt + threshold * 1000)) &&
+        !endSent.current
+      ) {
         endSent.current = true;
-        setPlaying(false);
         setDone(true);
+        setDrift(false);
         callbacks.current.onEnded?.();
       }
+      if (video.demo && elapsed >= video.duration) setPlaying(false);
     }, 100);
     return () => clearInterval(timer);
-  }, [playing, video]);
+  }, [
+    enabled,
+    playing,
+    video?.id,
+    video?.duration,
+    video?.demo,
+    startAt,
+    offset,
+    privateView,
+  ]);
   useEffect(() => {
     if (
       !enabled ||
@@ -167,6 +186,7 @@ export function Player({
   }
   function replay() {
     endSent.current = false;
+    naturalEnd.current = false;
     setDone(false);
     if (video?.demo) {
       start.current = Date.now();
@@ -187,6 +207,13 @@ export function Player({
           {video ? `${String(video.bucket).padStart(2, "0")} SEC` : "TUNE IN"}
         </span>
       </div>
+      {!privateView && video ? (
+        <p className="muted playback-hint" aria-live="polite">
+          {done
+            ? "Viewing threshold reached · waiting for the room if needed."
+            : `Voting unlocks at ${Number(votingTime(video.duration).toFixed(1))}s. ${video.duration <= 2 ? "Tiny clips play in full." : "You can leave the outro playing."}`}
+        </p>
+      ) : null}
       <div className="screen">
         {!video ? (
           <div className="idle-screen">
