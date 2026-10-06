@@ -8,6 +8,7 @@ export async function request<T>(
   token?: string,
 ): Promise<T> {
   const r = await fetch(API + path, {
+    credentials: path.startsWith("/api/admin") ? "include" : "omit",
     method: body === undefined ? "GET" : "POST",
     headers: {
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -15,6 +16,12 @@ export async function request<T>(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (!r.headers.get("Content-Type")?.includes("application/json"))
+    throw new Error(
+      path.startsWith("/api/admin")
+        ? "Sign in to administration, then refresh."
+        : "The API returned an unexpected response. Check the backend URL.",
+    );
   const data = (await r.json()) as T & { error?: string };
   if (!r.ok) throw new Error(data.error || "Request failed.");
   return data;

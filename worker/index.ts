@@ -428,6 +428,7 @@ export default {
       return json({ error: "This website origin is not allowed." }, 403);
     const cors = {
       "Access-Control-Allow-Origin": origin || allowed[0] || "",
+      "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       Vary: "Origin",
