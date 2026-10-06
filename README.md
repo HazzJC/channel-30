@@ -14,6 +14,29 @@ The collector is authorized and its `collectVideos` trigger runs every six hours
 
 Administration is restricted to the owner's email through Cloudflare Access. [Sign in](https://channel-30-api.harryjameschapman.workers.dev/api/admin), then open the frontend Admin screen. Cloudflare Pages was deployed directly; GitHub Actions currently runs verification and provides an optional GitHub Pages deployment workflow.
 
+## Free-tier billing safeguards
+
+Account settings were audited on 6 October 2026:
+
+| Service                                        | Verified setting                                                                                   | What happens at the limit                                                                       |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Cloudflare Workers, D1, SQLite Durable Objects | Workers Free subscription, no Workers Paid subscription                                            | Free-tier operations fail or pause until quota resets; usage does not automatically become paid |
+| Cloudflare Pages                               | Static frontend, no Pages Functions or purchased add-ons                                           | Static asset requests are free; build/deployment limits restrict new builds                     |
+| Cloudflare Access                              | Teams Free Base                                                                                    | Uses the existing free seat allowance; no paid Access subscription was created                  |
+| Google Cloud project                           | Billing disabled for `gen-lang-client-0202952689`, with owner approval                             | No linked billing account for new paid activity in this project                                 |
+| YouTube / Apps Script                          | Consumer Apps Script account, official quota-limited YouTube API; Worker key restricted to YouTube | Quota exhaustion rejects calls or stops execution                                               |
+| GitHub                                         | GitHub Free; account Actions budget **$0**, **Stop usage: Yes**                                    | Included usage can run; paid overage usage is blocked                                           |
+
+The collector's daily limits are 20 searches and 2,000 general reads, with a four-minute target per run and a 10,000-video expansion cap. The Google console showed project allocations of 100 searches/day and 10,000 general quota units/day. These collection budgets preserve capacity; the provider's free plan and disabled billing are the actual billing protection. A billing alert alone would not provide a spending cap.
+
+After disabling Google billing, the collector completed successfully in 38 seconds, inspecting 354 candidates and recording 217 accepted/refreshed metadata writes. A separate lookup using the Worker's YouTube-restricted API key returned HTTP 200. The console now explicitly reports “This project has no billing account”.
+
+CI uses standard Ubuntu runners, a ten-minute timeout, and cancellation of superseded verification runs. The optional Pages workflow limits build/deployment time and retains its deployment artifact for one day. GitHub's gross usage display can show a dollar amount that is fully offset by included-usage discounts; that is not an amount owed.
+
+Keep Workers on Free, Google project billing disabled, and the Actions budget at $0 with Stop usage enabled. Upgrading plans, re-linking Google billing, raising budgets, or adding paid services would require a new billing review. This audit covers Channel 30's services; it does not cancel unrelated subscriptions, other Google projects, domain renewals, or charges incurred before billing was disabled.
+
+References: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [D1 free-limit enforcement](https://developers.cloudflare.com/d1/platform/pricing/#frequently-asked-questions), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Pages static asset pricing](https://developers.cloudflare.com/pages/functions/pricing/#static-asset-requests), [Apps Script quota stops](https://developers.google.com/apps-script/guides/services/quotas), [Google project billing](https://cloud.google.com/billing/docs/how-to/modify-project#disable_billing_for_a_project), [GitHub budget enforcement](https://docs.github.com/en/billing/how-tos/set-up-budgets).
+
 ## Run locally
 
 Node 24 or later is recommended.
