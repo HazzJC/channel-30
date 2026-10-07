@@ -354,7 +354,16 @@ export function command(
       host();
       if (s.settings.mode !== "browse")
         throw new Error("Use tournament progression.");
-      requirePhase("lobby", "results", "rating", "paused");
+      // Like a real remote: the host can change channel mid-clip, not just after it.
+      requirePhase(
+        "lobby",
+        "ready",
+        "countdown",
+        "playing",
+        "rating",
+        "results",
+        "paused",
+      );
       const unseen = candidates.filter(
         (v) =>
           !s.seen.includes(v.id) &&
@@ -418,8 +427,9 @@ export function command(
       break;
     }
     case "ended": {
-      requirePhase("playing", "countdown");
+      // Round first: progress for a clip the host already skipped is stale, not misplaced.
       const r = round();
+      requirePhase("playing", "countdown");
       if (
         !r.startedAt ||
         now < r.startedAt + votingTime(r.video.duration) * 1000

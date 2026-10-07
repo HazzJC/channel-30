@@ -2368,7 +2368,6 @@ footer::before {
   border: 2.5px dashed var(--ink);
   border-radius: 16px;
 }
-.rating-section,
 .vote-section {
   padding: 26px 22px;
   text-align: center;
@@ -2378,29 +2377,75 @@ footer::before {
   box-shadow: var(--shadow-lg);
   animation: pop-in 0.5s var(--boing) both;
 }
-.rating-section h3,
 .vote-section h2 {
   margin: 14px 0 20px;
   font-size: clamp(26px, 3.6vw, 36px);
 }
+/* Rating strip: docked right under the TV. */
+.rate-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: -4px;
+  padding: 10px 10px 10px 20px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+.rate-label {
+  flex: none;
+  width: 9.5em;
+}
+.rate-label strong {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 1.1;
+}
+.rate-label small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rate-strip.open .rate-label small {
+  color: var(--teal-deep);
+}
 .rating-buttons {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 .rating-buttons button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 14px 4px 12px;
+  gap: 1px;
+  padding: 6px 2px 5px;
   background: var(--cream);
   border: 3px solid var(--ink);
-  border-radius: 18px;
+  border-radius: 16px;
   transition:
     transform 0.2s var(--boing),
     background 0.15s,
     box-shadow 0.2s var(--boing);
+}
+.rate-strip.open .rating-buttons button {
+  animation: wiggle 0.45s ease-in-out both;
+}
+.rate-strip.open .rating-buttons button:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.rate-strip.open .rating-buttons button:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.rate-strip.open .rating-buttons button:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.rate-strip.open .rating-buttons button:nth-child(5) {
+  animation-delay: 0.24s;
 }
 .rating-buttons button:hover:not(:disabled) {
   background: var(--butter);
@@ -2409,14 +2454,14 @@ footer::before {
 }
 .rating-buttons button.selected {
   background: var(--tangerine);
-  transform: translateY(-5px) scale(1.04);
-  box-shadow: var(--shadow);
+  transform: translateY(-4px) scale(1.04);
+  box-shadow: var(--shadow-sm);
 }
 .rating-buttons button:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
 }
 .laugh-face {
-  font-size: 34px;
+  font-size: 28px;
   font-style: normal;
   line-height: 1.1;
 }
@@ -2424,18 +2469,123 @@ footer::before {
 .rating-buttons button.selected .laugh-face {
   animation: wiggle 0.5s ease-in-out;
 }
-.rating-buttons strong {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 20px;
-}
 .rating-buttons span {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.15;
 }
-.rating-section > .muted {
-  margin-top: 16px;
+/* On-screen buttons mounted on the TV's side panel. */
+.tv-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 2px 5px;
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  transition:
+    transform 0.15s var(--boing),
+    box-shadow 0.15s var(--boing);
+}
+.tv-control:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 var(--ink);
+}
+.tv-control:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+.tv-control.next {
+  background: var(--tangerine);
+}
+.tv-control.nudge {
+  animation: pulse 1.1s ease-in-out infinite;
+}
+.tv-control[aria-pressed="true"] {
+  color: #fff;
+  background: var(--grape);
+}
+.tv-panel:has(.tv-control) .tv-knob:not(.big) {
+  display: none;
+}
+.screen-anchor {
+  scroll-margin-top: 12px;
+}
+.channel-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.channel-settings > label:first-child {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.channel-settings select {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  font-weight: 600;
+}
+.channel-settings .checkbox {
+  margin: 0;
+}
+/* Theatre mode: lights down, TV as big as the viewport allows. */
+body {
+  transition: background-color 0.4s;
+}
+body.theatre {
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 0.06) 1.7px, transparent 2.2px) 0
+      0 / 24px 24px,
+    #170e2c;
+}
+body.theatre .page {
+  max-width: 1680px;
+}
+.broadcast-room.theatre .room-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.broadcast-room.theatre .room-main {
+  align-items: center;
+}
+.broadcast-room.theatre .room-main > * {
+  /* Leave room under the TV for the hint and rating strip. */
+  width: min(100%, calc((100vh - 400px) * 1.78 + 182px));
+}
+.broadcast-room.theatre .room-aside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: start;
+}
+.broadcast-room.theatre .phase-title,
+.broadcast-room.theatre .room-main > .section-heading h2,
+.broadcast-room.theatre .clip-heading h3,
+.broadcast-room.theatre .channel-settings,
+.broadcast-room.theatre .room-main > .muted {
+  color: var(--cream);
+}
+.broadcast-room.theatre .section-heading > span,
+.broadcast-room.theatre .clip-heading p {
+  color: #b9add6;
+}
+.broadcast-room.theatre .room-main .text-button {
+  color: var(--butter);
+}
+.broadcast-room.theatre .tv-cabinet {
+  box-shadow:
+    0 0 0 6px rgb(255 210 63 / 0.18),
+    0 0 90px rgb(124 77 219 / 0.55),
+    inset 0 -9px 0 rgb(0 0 0 / 0.13),
+    inset 0 7px 0 rgb(255 255 255 / 0.35);
 }
 .vote-options {
   position: relative;
@@ -2979,6 +3129,72 @@ footer::before {
   margin-top: 18px;
 }
 
+/* ---------- About ---------- */
+.about-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 40px;
+}
+.creator-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 30px 28px 28px;
+  background: var(--teal);
+  border: 3px solid var(--ink);
+  border-radius: 30px;
+  box-shadow: var(--shadow-lg);
+  rotate: -1.5deg;
+  animation: pop-in 0.6s var(--boing) both;
+}
+.creator-card h2 {
+  font-size: clamp(34px, 4.6vw, 52px);
+}
+.creator-card p {
+  font-size: 17px;
+  font-weight: 500;
+}
+.creator-avatar {
+  position: absolute;
+  top: -26px;
+  right: 24px;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  font-family: var(--display);
+  font-size: 38px;
+  background: var(--butter);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: var(--shadow-sm);
+  animation: bob 2.6s ease-in-out infinite;
+}
+.about-logo {
+  max-width: 520px;
+  justify-self: center;
+  width: 100%;
+}
+.about-logo .logo-fighter.left {
+  animation: bonk-left 4s ease-in-out infinite;
+}
+.about-logo .logo-fighter.right {
+  animation: bonk-right 4s ease-in-out infinite;
+}
+.about-logo .logo-impact {
+  animation: bonk-impact 4s ease-out infinite;
+}
+.about-facts a {
+  font-weight: 700;
+  color: var(--grape-deep);
+}
+.footer-note a {
+  color: var(--butter);
+}
+
 /* ---------- Admin ---------- */
 .admin-health,
 .coverage,
@@ -3385,7 +3601,8 @@ footer::before {
   .count-burst strong {
     font-size: 32px;
   }
-  .discovery-aside {
+  .discovery-aside,
+  .about-grid {
     grid-template-columns: 1fr;
   }
   .vote-options {
@@ -3518,21 +3735,44 @@ footer::before {
   .surf-controls .button {
     flex: 1;
   }
+  .rate-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+  }
+  .rate-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    width: auto;
+    padding: 0 4px;
+  }
+  .rate-label strong {
+    font-size: 18px;
+  }
   .rating-buttons {
-    gap: 6px;
+    gap: 5px;
   }
   .rating-buttons button {
-    padding: 10px 2px 8px;
-    border-radius: 14px;
+    padding: 6px 1px 5px;
+    border-radius: 13px;
   }
   .laugh-face {
-    font-size: 26px;
+    font-size: 24px;
   }
   .rating-buttons span {
-    font-size: 11px;
+    font-size: 10.5px;
+  }
+  .tv-control {
+    width: auto;
+    padding: 6px 9px;
+  }
+  .tv-control span,
+  .tv-panel:has(.tv-control) .tv-grille {
+    display: none;
   }
   .lobby-card,
-  .rating-section,
   .vote-section,
   .match-result,
   .champion-card {

@@ -14,6 +14,7 @@ import { ClashHome, Discover, Leaderboard } from "./Catalogue";
 import { RoomSetup } from "./Setup";
 import { Room } from "./Room";
 import { Review } from "./Review";
+import { About } from "./About";
 import { API, authed, navigate, request } from "./api";
 import { Logo, LogoIntro } from "./Brand";
 // "tournament" was the old home of the knockout; keep old links working.
@@ -113,6 +114,8 @@ export default function App() {
           <Admin />
         ) : route === "review" ? (
           <Review />
+        ) : route === "about" ? (
+          <About />
         ) : (
           <ClashHome onSetup={() => setSetup("tournament")} />
         )}
@@ -125,6 +128,7 @@ export default function App() {
           <span>Tiny clips. Big showdowns.</span>
         </div>
         <div className="footer-links">
+          <a href="#about">About this</a>
           <button onClick={() => setInfo("how")}>How it works</button>
           <button onClick={() => setInfo("privacy")}>
             Privacy & your data
@@ -133,7 +137,8 @@ export default function App() {
           <a href="#admin">Admin</a>
         </div>
         <span className="footer-note">
-          1–30 seconds. That’s the whole point.
+          1–30 seconds. That’s the whole point. Made by{" "}
+          <a href="#about">Harry Chapman</a>.
         </span>
       </footer>
       {setup ? (

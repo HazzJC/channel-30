@@ -26,7 +26,6 @@ export function useRoom(roomId: string | undefined) {
         const s = await session();
         if (stopped) return;
         setGuestId(s.id);
-        const start = Date.now();
         const { ticket } = await authed<{ ticket: string }>(
           `/api/rooms/${roomId}/ticket`,
           {},
@@ -52,16 +51,25 @@ export function useRoom(roomId: string | undefined) {
             );
           }
         };
-        let first = true;
+        // Each snapshot arrives after the server stamped it, so serverTime − now can only
+        // underestimate the clock offset. Keeping the best sample converges on the true
+        // offset without ever running ahead of the server, which would send "ended" early.
+        let best = -Infinity;
         socket.onmessage = (e) => {
           const m = JSON.parse(e.data);
           if (m.type === "snapshot") {
             setRoom(m.room);
-            if (first) {
-              setOffset(m.serverTime - (Date.now() + start) / 2);
-              first = false;
+            const sample = m.serverTime - Date.now();
+            if (sample > best) {
+              best = sample;
+              setOffset(sample);
             }
-          } else if (m.type === "error") setError(m.error);
+          } else if (
+            m.type === "error" &&
+            // A skip or replay can overtake in-flight progress for the old clip.
+            m.error !== "That playback round has ended."
+          )
+            setError(m.error);
         };
         socket.onclose = () => {
           if (stopped) return;

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Play, RotateCcw, Volume2, AlertCircle, Pause } from "lucide-react";
 import { TvSet } from "./Brand";
 import { votingTime, type Video } from "../shared/model";
@@ -11,6 +17,8 @@ type Props = {
   onEnded?: () => void;
   onError?: () => void;
   privateView?: boolean;
+  /** Buttons mounted on the TV's side panel, such as next channel or theatre mode. */
+  controls?: ReactNode;
 };
 let apiPromise: Promise<void> | undefined;
 function youtubeAPI() {
@@ -33,6 +41,7 @@ export function Player({
   onEnded,
   onError,
   privateView,
+  controls,
 }: Props) {
   const host = useRef<HTMLDivElement>(null),
     player = useRef<any>(undefined),
@@ -227,6 +236,7 @@ export function Player({
             <span className="bucket-readout">
               {video ? `${String(video.bucket).padStart(2, "0")}s` : "--s"}
             </span>
+            {controls}
           </>
         }
         console={

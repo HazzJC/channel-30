@@ -6,6 +6,7 @@ import {
   Copy,
   Crown,
   Link as LinkIcon,
+  Maximize2,
   RotateCcw,
   Shuffle,
   SkipForward,
@@ -15,6 +16,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { authed, request } from "./api";
+import { revealPlayer } from "./presentation";
 import { ruleLabel, type Video } from "../shared/model";
 import { useRoom } from "./useRoom";
 import { Burst } from "./Brand";
@@ -70,8 +72,40 @@ function ConnectedRoom({ id }: { id: string }) {
     [length, setLength] = useState(30),
     [kind, setKind] = useState<"max" | "range" | "exact">("max"),
     [min, setMin] = useState(1),
-    [format, setFormat] = useState<"hand" | "favourite">("hand");
-  const started = useRef("");
+    [format, setFormat] = useState<"hand" | "favourite">("hand"),
+    [theatre, setTheatre] = useState(() => {
+      try {
+        return localStorage.getItem("cc:theatre") === "1";
+      } catch {
+        return false;
+      }
+    });
+  const started = useRef(""),
+    screen = useRef<HTMLDivElement>(null);
+  // Theatre mode only dims the lights while a clip is actually on screen.
+  const onScreen =
+      !!room?.round && room.phase !== "lobby" && room.phase !== "draft",
+    lightsDown = theatre && onScreen;
+  useEffect(() => {
+    try {
+      localStorage.setItem("cc:theatre", theatre ? "1" : "0");
+    } catch {
+      /* the preference just won't persist */
+    }
+  }, [theatre]);
+  useEffect(() => {
+    if (!lightsDown) return;
+    document.body.classList.add("theatre");
+    revealPlayer(screen.current);
+    const exit = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTheatre(false);
+    };
+    window.addEventListener("keydown", exit);
+    return () => {
+      document.body.classList.remove("theatre");
+      window.removeEventListener("keydown", exit);
+    };
+  }, [lightsDown]);
   useEffect(() => {
     const t = setInterval(() => setClock(Date.now()), 250);
     return () => clearInterval(t);
@@ -158,7 +192,9 @@ function ConnectedRoom({ id }: { id: string }) {
   }
   const champ = room.entries.find((e) => e.id === room.champion);
   return (
-    <div className={`broadcast-room phase-${room.phase}`}>
+    <div
+      className={`broadcast-room phase-${room.phase} ${lightsDown ? "theatre" : ""}`}
+    >
       <div className="room-header">
         <div>
           <span className="sticker-tag">
@@ -475,11 +511,39 @@ function ConnectedRoom({ id }: { id: string }) {
                     : room.phase.toUpperCase()}
                 </span>
               </div>
+              <div className="screen-anchor" ref={screen} />
               <Player
                 video={round.video}
                 roundId={round.id}
                 startAt={round.startedAt}
                 offset={offset}
+                controls={
+                  <>
+                    {!tournament && host ? (
+                      <button
+                        className={`tv-control next ${["rating", "results"].includes(room.phase) ? "nudge" : ""}`}
+                        onClick={next}
+                        aria-label="Next channel"
+                        title="Next channel"
+                      >
+                        <SkipForward size={18} fill="currentColor" />
+                        <span>NEXT</span>
+                      </button>
+                    ) : null}
+                    <button
+                      className="tv-control"
+                      aria-pressed={theatre}
+                      onClick={() => setTheatre(!theatre)}
+                      aria-label="Theatre mode"
+                      title={
+                        theatre ? "Leave theatre mode (Esc)" : "Theatre mode"
+                      }
+                    >
+                      <Maximize2 size={18} />
+                      <span>THEATRE</span>
+                    </button>
+                  </>
+                }
                 onReady={() => {
                   if (
                     round.expected.includes(guestId) &&
@@ -499,6 +563,19 @@ function ConnectedRoom({ id }: { id: string }) {
                     send("failed", { roundId: round.id });
                 }}
               />
+              {!tournament ? (
+                <RateStrip
+                  open={round.ended.includes(guestId)}
+                  mine={room.myRating}
+                  average={
+                    room.phase === "results"
+                      ? room.results.find((r) => r.videoId === round.video.id)
+                          ?.average
+                      : undefined
+                  }
+                  onRate={(score) => send("rate", { roundId: round.id, score })}
+                />
+              ) : null}
               <div className="clip-heading">
                 <div>
                   <h3>{round.video.title}</h3>
@@ -538,47 +615,6 @@ function ConnectedRoom({ id }: { id: string }) {
                 >
                   Continue without unavailable viewers
                 </button>
-              ) : null}
-              {!tournament &&
-              (["rating", "results"].includes(room.phase) ||
-                (room.phase === "playing" && round.ended.includes(guestId))) ? (
-                <div className="rating-section">
-                  <span className="sticker-tag teal">YOUR LAUGH COUNTS</span>
-                  <h3>How funny was that?</h3>
-                  <div className="rating-buttons">
-                    {[
-                      "Not funny",
-                      "A little smile",
-                      "Pretty funny",
-                      "Big laugh",
-                      "Hilarious",
-                    ].map((label, i) => (
-                      <button
-                        key={label}
-                        className={room.myRating === i + 1 ? "selected" : ""}
-                        disabled={!round.ended.includes(guestId)}
-                        onClick={() =>
-                          send("rate", { roundId: round.id, score: i + 1 })
-                        }
-                      >
-                        <i className="laugh-face" aria-hidden="true">
-                          {["😐", "🙂", "😄", "😂", "🤣"][i]}
-                        </i>
-                        <strong>{i + 1}</strong>
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {room.phase === "results" ? (
-                    <p className="muted">
-                      Room rating:{" "}
-                      {room.results
-                        .find((r) => r.videoId === round.video.id)
-                        ?.average.toFixed(1)}{" "}
-                      / 5 · app community ratings, not YouTube metrics
-                    </p>
-                  ) : null}
-                </div>
               ) : null}
               {tournament && room.phase === "voting" && match ? (
                 <div className="vote-section">
@@ -655,11 +691,12 @@ function ConnectedRoom({ id }: { id: string }) {
               ) : null}
             </>
           ) : null}
-          {!tournament && host && ["results", "rating"].includes(room.phase) ? (
+          {!tournament && host && onScreen ? (
             <>
-              <div className="surf-controls">
+              <div className="channel-settings">
                 <label>
                   <Clock size={16} />
+                  <span>Next channel:</span>
                   <select
                     aria-label="Next clip length"
                     value={bucket}
@@ -668,28 +705,23 @@ function ConnectedRoom({ id }: { id: string }) {
                       setTour(false);
                     }}
                   >
-                    <option value="all">All available lengths</option>
+                    <option value="all">Any length</option>
                     {Array.from({ length: 30 }, (_, i) => (
                       <option value={i + 1} key={i}>
-                        {i + 1}s bucket
+                        {i + 1}s clips
                       </option>
                     ))}
                   </select>
                 </label>
-                <button className="button coral" onClick={next}>
-                  <Shuffle size={18} />
-                  Next channel
-                  <ArrowUpRight size={17} />
-                </button>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={tour}
+                    onChange={(e) => setTour(e.target.checked)}
+                  />
+                  Take the 1→30 tour
+                </label>
               </div>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={tour}
-                  onChange={(e) => setTour(e.target.checked)}
-                />
-                Take the 1→30 tour
-              </label>
               <Submit />
             </>
           ) : null}
@@ -907,6 +939,59 @@ function CandidatePicker({
         >
           Next
         </button>
+      </div>
+    </div>
+  );
+}
+const LAUGHS = [
+  ["😐", "Not funny"],
+  ["🙂", "A little smile"],
+  ["😄", "Pretty funny"],
+  ["😂", "Big laugh"],
+  ["🤣", "Hilarious"],
+];
+// Sits right under the TV so rating never needs a scroll; unlocks at the voting point.
+function RateStrip({
+  open,
+  mine,
+  average,
+  onRate,
+}: {
+  open: boolean;
+  mine?: number;
+  average?: number;
+  onRate: (score: number) => void;
+}) {
+  return (
+    <div className={`rate-strip ${open ? "open" : ""}`}>
+      <span className="rate-label">
+        <strong>How funny?</strong>
+        <small>
+          {average !== undefined
+            ? `Room says ${average.toFixed(1)} / 5`
+            : open
+              ? mine
+                ? "Change it any time"
+                : "Tap a face to rate"
+              : "Unlocks near the end"}
+        </small>
+      </span>
+      <div className="rating-buttons" role="group" aria-label="Rate this clip">
+        {LAUGHS.map(([face, label], i) => (
+          <button
+            key={label}
+            className={mine === i + 1 ? "selected" : ""}
+            disabled={!open}
+            onClick={() => onRate(i + 1)}
+            aria-label={`${i + 1} of 5: ${label}`}
+            aria-pressed={mine === i + 1}
+          >
+            <i className="laugh-face" aria-hidden="true">
+              {face}
+            </i>
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
     </div>
   );

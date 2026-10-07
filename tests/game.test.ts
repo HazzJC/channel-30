@@ -275,6 +275,24 @@ describe("brackets and voting", () => {
   });
 });
 describe("watchparty lifecycle", () => {
+  it("lets the host change channel mid-clip and retires the old round", () => {
+    const s = setup();
+    s.settings.mode = "browse";
+    act(s, "p0", "next", { videoId: videos[29].id });
+    const now = Date.now(),
+      old = s.round!.id;
+    for (const id of ["p0", "p1"]) act(s, id, "ready", { roundId: old }, now);
+    act(s, "p0", "start", { roundId: old }, now);
+    tick(s, now + 4000);
+    expect(s.phase).toBe("playing");
+    expect(() => act(s, "p1", "next", {}, now + 4000)).toThrow(/host/);
+    act(s, "p0", "next", {}, now + 4000);
+    expect(s.phase).toBe("ready");
+    expect(s.round!.id).not.toBe(old);
+    expect(() => act(s, "p1", "ended", { roundId: old }, now + 40000)).toThrow(
+      /ended/,
+    );
+  });
   it("prevents an early completion signal on a longer clip", () => {
     const s = setup();
     s.settings.mode = "browse";
