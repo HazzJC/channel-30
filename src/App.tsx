@@ -12,6 +12,7 @@ import {
 import { Discover, Leaderboard, TournamentIntro } from "./Catalogue";
 import { RoomSetup } from "./Setup";
 import { Room } from "./Room";
+import { Review } from "./Review";
 import { API, authed, navigate, request } from "./api";
 export default function App() {
   const [route, setRoute] = useState(location.hash.slice(1) || "discover"),
@@ -103,6 +104,8 @@ export default function App() {
           <TournamentIntro onSetup={() => setSetup("tournament")} />
         ) : route === "admin" ? (
           <Admin />
+        ) : route === "review" ? (
+          <Review />
         ) : (
           <Discover onSetup={() => setSetup("browse")} />
         )}

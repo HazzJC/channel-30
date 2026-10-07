@@ -253,6 +253,154 @@ function candidateEligible_(item) {
     !item.liveStreamingDetails
   );
 }
+// A bounded manual taste check. The scheduled collector keeps its normal budget.
+function collectReviewVideos() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  var start = Date.now(),
+    deadline = start + C30.deadlineMs,
+    runId = Utilities.getUuid(),
+    stats = {
+      runId: runId,
+      ok: false,
+      inspected: 0,
+      accepted: 0,
+      searches: 0,
+      playlistPages: 0,
+      refreshed: 0,
+      filtered: 0,
+      profile: C30.profile,
+      reviewIds: [],
+    };
+  try {
+    var p = requireConfig_(),
+      pending = readPending_();
+    if (pending) {
+      signedPost_("/api/collector/import", pending);
+      clearPending_();
+    }
+    if (p.getProperty("DISCOVERY_PROFILE") !== C30.profile)
+      configureCommunityDiscovery();
+    if (signedPost_("/api/collector/refresh", { limit: 1 }).expansionPaused) {
+      stats.expansionPaused = true;
+      stats.ok = true;
+      return stats;
+    }
+    var seen = {},
+      offset = 0,
+      total = 1;
+    while (offset < total && Date.now() < deadline) {
+      var response = UrlFetchApp.fetch(
+        p.getProperty("API_BASE") +
+          "/api/catalogue?language=any&limit=100&offset=" +
+          offset,
+        { muteHttpExceptions: true },
+      );
+      if (response.getResponseCode() !== 200)
+        throw new Error("Catalogue lookup failed.");
+      var catalogue = JSON.parse(response.getContentText());
+      total = catalogue.total;
+      (catalogue.videos || []).forEach(function (v) {
+        seen[v.id] = true;
+      });
+      offset += 100;
+    }
+    if (offset < total)
+      throw new Error("Execution budget reached during deduplication.");
+    discoverRelatedPlaylists_(p, stats, deadline);
+    var playlists = JSON.parse(p.getProperty("PLAYLIST_IDS") || "[]"),
+      cursor = Number(p.getProperty("playlistCursor") || 0);
+    for (
+      var j = 0;
+      j < C30.playlistPages &&
+      stats.reviewIds.length < 30 &&
+      stats.inspected < C30.candidates &&
+      Date.now() < deadline;
+      j++
+    ) {
+      var playlist = playlists[(cursor + j) % playlists.length],
+        key = "page:" + playlist,
+        params = {
+          playlistId: playlist,
+          maxResults: 50,
+          fields: "nextPageToken,items(contentDetails/videoId)",
+        };
+      var token = p.getProperty(key);
+      if (token) params.pageToken = token;
+      var page = youtube_("PlaylistItems", "contentDetails", params),
+        ids = (page.items || [])
+          .map(function (item) {
+            return item.contentDetails.videoId;
+          })
+          .filter(function (id) {
+            return id && !seen[id];
+          });
+      var items = [];
+      if (ids.length) {
+        stats.inspected += ids.length;
+        items =
+          youtube_(
+            "Videos",
+            "snippet,contentDetails,status,liveStreamingDetails",
+            {
+              id: ids.join(","),
+              fields:
+                "items(id,snippet(title,channelTitle,defaultAudioLanguage,defaultLanguage,liveBroadcastContent),contentDetails(duration,contentRating),status(privacyStatus,embeddable,madeForKids),liveStreamingDetails)",
+            },
+          ).items || [];
+      }
+      var eligible = items.filter(function (item) {
+        var language =
+          item.snippet &&
+          (item.snippet.defaultAudioLanguage || item.snippet.defaultLanguage);
+        return (
+          candidateEligible_(item) &&
+          (!language || language === "none" || /^en(?:-|$)/i.test(language))
+        );
+      });
+      stats.filtered += items.length - eligible.length;
+      var selected = eligible.slice(0, 30 - stats.reviewIds.length);
+      stats.accepted += importItems_(
+        selected,
+        [],
+        "playlist:haiku-v1:" + playlist,
+        runId + ":review:" + j,
+        deadline,
+      );
+      selected.forEach(function (item) {
+        seen[item.id] = true;
+        stats.reviewIds.push(item.id);
+      });
+      // A partial page remains for the next scheduled run, so unselected clips aren't lost.
+      if (selected.length === items.filter(candidateEligible_).length) {
+        if (page.nextPageToken) p.setProperty(key, page.nextPageToken);
+        else p.deleteProperty(key);
+        p.setProperty("playlistCursor", String(cursor + j + 1));
+      }
+      stats.playlistPages++;
+    }
+    stats.ok = true;
+  } catch (e) {
+    stats.error = String(e.message || e).slice(0, 500);
+    console.error(stats.error);
+  } finally {
+    stats.elapsedMs = Date.now() - start;
+    var p = PropertiesService.getScriptProperties(),
+      day = new Date().toISOString().slice(0, 10);
+    ["search", "read"].forEach(function (kind) {
+      var value = JSON.parse(p.getProperty("budget:" + kind) || "{}");
+      stats[kind === "search" ? "dailySearches" : "dailyReads"] =
+        value.day === day ? value.count : 0;
+    });
+    try {
+      signedPost_("/api/collector/health", stats);
+    } catch (e) {
+      console.error("Health update failed: " + e.message);
+    }
+    lock.releaseLock();
+  }
+  return stats;
+}
 function discoverRelatedPlaylists_(p, stats, deadline) {
   var related = JSON.parse(p.getProperty("RELATED_PLAYLIST_IDS") || "[]"),
     rotation = Number(p.getProperty("rotation") || 0),

@@ -30,6 +30,11 @@ assert.equal(
 const sessions = [await api("/api/guest", {}), await api("/api/guest", {})];
 const catalogue = await api("/api/catalogue?kind=exact&min=1&max=1&limit=100");
 assert.ok(catalogue.total >= 2);
+const filteredCatalogue = await api(
+  `/api/catalogue?ids=${catalogue.videos[0].id}`,
+);
+assert.equal(filteredCatalogue.total, 1);
+assert.equal(filteredCatalogue.videos[0].id, catalogue.videos[0].id);
 const settings = {
   mode: "tournament",
   format: "favourite",

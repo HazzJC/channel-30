@@ -52,6 +52,11 @@ function harness() {
     UrlFetchApp: {
       fetch: (url: string, options: any) => {
         const path = new URL(url).pathname;
+        if (path === "/api/catalogue")
+          return {
+            getResponseCode: () => 200,
+            getContentText: () => JSON.stringify({ total: 0, videos: [] }),
+          };
         const body = Buffer.from(options.payload).toString("utf8");
         const data = JSON.parse(body);
         expect(options.contentType).toBe("application/json; charset=utf-8");
@@ -145,6 +150,59 @@ function harness() {
 }
 
 describe("external collector budgets and checkpoints", () => {
+  it("caps a manual review at 30 new eligible clips and preserves a partially consumed page", () => {
+    const h = harness();
+    const ids = Array.from(
+      { length: 40 },
+      (_, i) => `review${String(i).padStart(5, "0")}`,
+    );
+    h.context.YouTube.PlaylistItems.list = () => ({
+      nextPageToken: "unconsumed-page",
+      items: ids.map((id) => ({ contentDetails: { videoId: id } })),
+    });
+    h.context.YouTube.Videos.list = (_: string, params: any) => ({
+      items: params.id.split(",").map((id: string) => ({
+        id,
+        snippet: {
+          title: id,
+          channelTitle: "Creator",
+          liveBroadcastContent: "none",
+        },
+        contentDetails: { duration: "PT14S" },
+        status: { privacyStatus: "public", embeddable: true },
+      })),
+    });
+    h.properties.set(
+      "budget:search",
+      JSON.stringify({ day: new Date().toISOString().slice(0, 10), count: 20 }),
+    );
+    const result = h.context.collectReviewVideos();
+    expect(result.ok).toBe(true);
+    expect(result.accepted).toBe(30);
+    expect(new Set(result.reviewIds).size).toBe(30);
+    expect(result.searchBudgetReached).toBe(true);
+    expect(h.metrics().searches).toBe(0);
+    expect(
+      h.properties.get("page:" + h.context.C30.playlists[0]),
+    ).toBeUndefined();
+    expect(h.posts.filter((p) => p.path.endsWith("/import"))).toHaveLength(6);
+  });
+  it("omits already discoverable clips from a review batch", () => {
+    const h = harness();
+    const fetch = h.context.UrlFetchApp.fetch;
+    h.context.UrlFetchApp.fetch = (url: string, options: any) =>
+      new URL(url).pathname === "/api/catalogue"
+        ? {
+            getResponseCode: () => 200,
+            getContentText: () =>
+              JSON.stringify({ total: 1, videos: [{ id: "abcdefghijk" }] }),
+          }
+        : fetch(url, options);
+    const result = h.context.collectReviewVideos();
+    expect(result.ok).toBe(true);
+    expect(result.reviewIds).toHaveLength(0);
+    expect(h.posts.filter((p) => p.path.endsWith("/import"))).toHaveLength(0);
+  });
   it("authenticates the transmitted UTF-8 bytes of multilingual video titles", () => {
     const h = harness();
     const data = { batchId: "unicode-post", items: [{ title: "猫 😂 café" }] };

@@ -301,9 +301,16 @@ async function route(req: Request, env: Env) {
         100,
         Math.max(1, Number(u.searchParams.get("limit")) || 30),
       );
+    const requestedIds = u.searchParams.get("ids");
+    const ids = requestedIds ? requestedIds.split(",") : undefined;
+    if (ids && (ids.length > 30 || ids.some((id) => !/^[\w-]{11}$/.test(id))))
+      throw new HttpError("Request at most 30 valid video IDs.");
+    const selection = ids
+      ? videos.filter((video) => ids.includes(video.id))
+      : videos;
     return json({
-      videos: videos.slice(offset, offset + limit),
-      total: videos.length,
+      videos: selection.slice(offset, offset + limit),
+      total: selection.length,
     });
   }
   const roomMatch = /^\/api\/rooms\/([a-f0-9]{8})(?:\/(.*))?$/.exec(path);
