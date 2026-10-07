@@ -54,6 +54,8 @@ Open `http://127.0.0.1:5173`. The API runs on port 8787. Local setup writes igno
 
 ## Product rules
 
+The interface is a tactile broadcast desktop: molded receiver frames, a CRT-style standby screen, enamel buttons, paper notes and a video tape library with live thumbnails. Route changes, private hands, countdowns, rating trays and champion reveals use bounded CSS motion; the reduced-motion preference disables animations and transitions. Decorative effects stay outside the official YouTube player. Desktop and 390px layouts, room setup, solo readiness/countdown/playback and replaceable ratings were checked in the browser after the visual upgrade. These checks use simulated clips for room transitions; real provider previews are checked separately on the deployed frontend.
+
 - Whole videos from 1 through 30 seconds. Exact buckets round duration; maximum/range filters use the unrounded reported duration.
 - Browse alone or together. One current 1–5 rating per guest/video, with separate room results. Public ranking uses `(sum + 30) / (count + 10)` and requires ten guest identities across three sessions for established status.
 - Random-hand games deal ten private candidates per player, without overlap. A full room needs 160 eligible videos. Capacity shortages require broader rules, fewer players, or the favourite-link format.

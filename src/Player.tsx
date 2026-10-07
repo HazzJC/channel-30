@@ -197,9 +197,16 @@ export function Player({
     }
   }
   return (
-    <div className={`player-shell ${video?.demo ? "simulated" : ""}`}>
+    <div
+      className={`player-shell ${video?.demo ? "simulated" : ""} ${playing ? "is-playing" : ""}`}
+    >
+      <div className="receiver-trim" aria-hidden="true">
+        <span>CH/30</span>
+        <i />
+        <span>STEREO · SHORT WAVE</span>
+      </div>
       <div className="player-top">
-        <span>
+        <span className="channel-readout" key={video?.id || "standby"}>
           <i className="red-dot" />{" "}
           {privateView ? "PRIVATE PREVIEW" : "CHANNEL 30"}
         </span>
@@ -217,11 +224,22 @@ export function Player({
       <div className="screen">
         {!video ? (
           <div className="idle-screen">
+            <div className="signal-bars" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
             <div className="test-card">
               <Radio size={54} strokeWidth={1.3} />
             </div>
-            <span>Good things come in short clips.</span>
-            <p>Hit next channel. See what happens.</p>
+            <span>PLEASE STAND BY.</span>
+            <p>Your next questionable viewing decision awaits.</p>
+            <small className="standby-frequency">
+              CH 30 / GOOD VIBES ONLY / 1–30 SEC
+            </small>
           </div>
         ) : video.demo ? (
           <div
@@ -318,6 +336,11 @@ export function Player({
             {playing ? <Pause size={16} /> : <RotateCcw size={16} />}
           </button>
         ) : null}
+      </div>
+      <div className="receiver-foot" aria-hidden="true">
+        <span className="speaker-grille" />
+        <span>CHANNEL THIRTY</span>
+        <span className="receiver-led" />
       </div>
       {drift && video && video.duration > 3 ? (
         <button

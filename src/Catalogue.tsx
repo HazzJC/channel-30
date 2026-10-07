@@ -10,6 +10,8 @@ import {
   Check,
   Flag,
   Star,
+  Zap,
+  Radio,
 } from "lucide-react";
 import { createRoom, navigate, request, submitLink, authed } from "./api";
 import { DEFAULT_SETTINGS, type Video } from "../shared/model";
@@ -135,36 +137,54 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
       <section className="hero">
         <div>
           <span className="eyebrow">
-            <i className="red-dot" /> A LITTLE LESS SCROLL. A LOT MORE LOL.
+            <i className="red-dot" /> INDEPENDENT TELEVISION. QUESTIONABLE
+            TASTE.
           </span>
           <h1>
             Small clips.
             <br />
-            <span>Big laughs.</span>
+            <span>Big nonsense.</span>
           </h1>
           <p>
-            The funniest videos, one second at a time.
+            Welcome to the internet’s least predictable TV station.
             <br />
-            Internet oddities. Tiny punchlines. Zero context.
+            Tune in. Bring your people. Find your kind of funny.
           </p>
         </div>
-        <div className="hero-stamp">
-          <span>THE</span>
-          <strong>30</strong>
-          <span>SECOND CLUB</span>
-          <i>✦</i>
+        <div className="hero-objects" aria-hidden="true">
+          <div className="broadcast-pass">
+            <Radio size={25} />
+            <span>MEMBER OF THE</span>
+            <strong>
+              short attention
+              <br />
+              club.
+            </strong>
+            <small>NO CONTEXT REQUIRED</small>
+            <div className="pass-barcode" />
+          </div>
+          <div className="hero-stamp">
+            <span>MAXIMUM</span>
+            <strong>30</strong>
+            <span>SECONDS OF NONSENSE</span>
+            <i>✦</i>
+          </div>
+          <span className="sticker-zap">
+            <Zap fill="currentColor" size={31} />
+          </span>
         </div>
       </section>
       <div className="discover-grid">
         <section className="watch-panel">
           <div className="section-heading">
             <h2>
-              <span className="live-pill">ON AIR</span> Channel surf
+              <span className="live-pill">ON AIR</span> The surprise channel
             </h2>
-            <span>YOU NEVER KNOW WHAT’S NEXT</span>
+            <span>
+              {total ? `${total} CLIPS ON THE DIAL` : "FINDING THE SIGNAL"}
+            </span>
           </div>
-          <Player />
-          <div className="surf-controls">
+          <div className="surf-controls tuning-console">
             <label>
               <Clock size={16} />
               <select
@@ -186,10 +206,11 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
               onClick={surf}
             >
               <Shuffle size={19} />
-              {busy ? "Tuning in…" : "Next channel"}
+              {busy ? "Tuning in…" : "Tune me in"}
               <ArrowUpRight size={18} />
             </button>
           </div>
+          <Player />
           <Challenge onToken={setToken} />
           {error ? (
             <p className="error" role="alert">
@@ -244,12 +265,12 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
         <div>
           <span>01</span>
           <strong>Find something unexpected.</strong>
-          <p>A surprise behind every channel.</p>
+          <p>Turn the dial. Follow the nonsense.</p>
         </div>
         <div>
           <span>02</span>
           <strong>Let your laughs count.</strong>
-          <p>Rate it. Shape the favourites.</p>
+          <p>Your laugh is the only algorithm.</p>
         </div>
         <div>
           <span>03</span>
@@ -311,6 +332,14 @@ export function Leaderboard() {
                 <small>s</small>
               </strong>
               <Trophy size={20} />
+            </div>
+            <div className="leader-cover" aria-hidden="true">
+              {b.winner?.thumbnail ? (
+                <img src={b.winner.thumbnail} alt="" loading="lazy" />
+              ) : (
+                <Radio size={38} />
+              )}
+              <span>CHANNEL 30 · VOL. {String(b.bucket).padStart(2, "0")}</span>
             </div>
             <h3>{b.winner?.title || "An open throne."}</h3>
             <p>{b.winner?.creator || "No eligible clips yet."}</p>

@@ -157,14 +157,16 @@ function ConnectedRoom({ id }: { id: string }) {
   }
   const champ = room.entries.find((e) => e.id === room.champion);
   return (
-    <>
+    <div className={`broadcast-room phase-${room.phase}`}>
       <div className="room-header">
         <div>
           <span className="eyebrow">
             {tournament ? "THE SHORT CLIP SHOWDOWN" : "ON AIR TOGETHER"} · ROOM{" "}
             {id.toUpperCase()}
           </span>
-          <h1>{phaseLabel[room.phase]}</h1>
+          <h1 key={room.phase} className="phase-title">
+            {phaseLabel[room.phase]}
+          </h1>
           <div className="room-badges">
             <span>
               <Clock size={14} />
@@ -201,6 +203,13 @@ function ConnectedRoom({ id }: { id: string }) {
         <p className="notice" role="status">
           {room.notice}
         </p>
+      ) : null}
+      {room.phase === "countdown" ? (
+        <div className="countdown-stage" role="status">
+          <span>EVERYBODY IN? HERE WE GO.</span>
+          <strong key={startDelay}>{startDelay || "GO!"}</strong>
+          <span>THE SIGNAL STARTS TOGETHER</span>
+        </div>
       ) : null}
       <div className="room-layout">
         <section className="room-main">
@@ -380,6 +389,7 @@ function ConnectedRoom({ id }: { id: string }) {
                       <button
                         key={v.id}
                         className={`hand-card ${chosen?.id === v.id ? "selected" : ""} ${room.pick?.id === v.id ? "picked" : ""}`}
+                        style={{ animationDelay: `${i * 45}ms` }}
                         onClick={() => setSelected(v)}
                       >
                         <div className="hand-thumb">
@@ -548,6 +558,9 @@ function ConnectedRoom({ id }: { id: string }) {
                           send("rate", { roundId: round.id, score: i + 1 })
                         }
                       >
+                        <i className="laugh-face" aria-hidden="true">
+                          {["😐", "🙂", "😄", "😂", "🤣"][i]}
+                        </i>
                         <strong>{i + 1}</strong>
                         <span>{label}</span>
                       </button>
@@ -696,6 +709,20 @@ function ConnectedRoom({ id }: { id: string }) {
           ) : null}
           {room.phase === "complete" && champ ? (
             <div className="champion-card">
+              <div className="champion-confetti" aria-hidden="true">
+                {Array.from({ length: 18 }, (_, i) => (
+                  <i
+                    key={i}
+                    style={{
+                      left: `${5 + ((i * 17) % 90)}%`,
+                      animationDelay: `${i * 45}ms`,
+                      background: ["#ed6849", "#e8be48", "#3d8072", "#9491c1"][
+                        i % 4
+                      ],
+                    }}
+                  />
+                ))}
+              </div>
               <span className="eyebrow">THE ROOM’S FUNNIEST</span>
               <Trophy size={68} strokeWidth={1.2} />
               <h2>{champ.video.title}</h2>
@@ -815,7 +842,7 @@ function ConnectedRoom({ id }: { id: string }) {
           )}
         </aside>
       </div>
-    </>
+    </div>
   );
 }
 function CandidatePicker({

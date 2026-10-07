@@ -8,6 +8,7 @@ import {
   X,
   Info,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { Discover, Leaderboard, TournamentIntro } from "./Catalogue";
 import { RoomSetup } from "./Setup";
@@ -48,6 +49,14 @@ export default function App() {
   }
   return (
     <div className="app">
+      <div className="desktop-bar">
+        <span>
+          <Radio size={13} /> CHANNEL 30 BROADCAST SYSTEM
+        </span>
+        <span className="desktop-status">
+          <i className="online-dot" /> SMALL CLIPS. GOOD COMPANY.
+        </span>
+      </div>
       <header className="site-header">
         <a className="logo" href="#discover" aria-label="Channel 30 home">
           <span className="logo-icon">
@@ -95,7 +104,28 @@ export default function App() {
           </a>
         </div>
       ) : null}
-      <main>
+      <main key={route} className="studio-window">
+        <div className="window-chrome" aria-hidden="true">
+          <span className="window-lights">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span>
+            {roomId
+              ? "WATCHPARTY / LIVE STUDIO"
+              : route === "tournament"
+                ? "THE SHORT CLIP SHOWDOWN"
+                : route === "leaderboard"
+                  ? "THE COMMUNITY TAPE LIBRARY"
+                  : route === "review"
+                    ? "THE PREVIEW SUITE"
+                    : route === "admin"
+                      ? "STATION CONTROL"
+                      : "WELCOME TO THE SHORT ATTENTION CLUB"}
+          </span>
+          <Sparkles size={13} />
+        </div>
         {roomId ? (
           <Room key={roomId} id={roomId} />
         ) : route === "leaderboard" ? (
@@ -122,6 +152,7 @@ export default function App() {
           <button onClick={() => setInfo("privacy")}>
             Privacy & your data
           </button>
+          <a href="#review">Latest review batch</a>
           <a href="#admin">Admin</a>
           <span>1–30 seconds. That’s the whole point.</span>
         </div>

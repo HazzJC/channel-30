@@ -59,7 +59,7 @@ export function Review() {
       {loading ? (
         <p role="status">Loading the review batch…</p>
       ) : video ? (
-        <section className="watch-panel">
+        <section className="watch-panel review-panel">
           <div className="section-heading">
             <h2>
               Clip {index + 1} of {videos.length}
