@@ -1,12 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Play,
-  RotateCcw,
-  Volume2,
-  AlertCircle,
-  Radio,
-  Pause,
-} from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Play, RotateCcw, Volume2, AlertCircle, Pause } from "lucide-react";
+import { TvSet } from "./Brand";
 import { votingTime, type Video } from "../shared/model";
 type Props = {
   video?: Video;
@@ -41,7 +35,8 @@ export function Player({
   privateView,
 }: Props) {
   const host = useRef<HTMLDivElement>(null),
-    player = useRef<any>(undefined);
+    player = useRef<any>(undefined),
+    tv = useRef<HTMLDivElement>(null);
   const callbacks = useRef({ onReady, onEnded, onError });
   callbacks.current = { onReady, onEnded, onError };
   const [enabled, setEnabled] = useState(false),
@@ -61,6 +56,26 @@ export function Player({
     setPlaying(false);
     setBlocked(false);
   }, [video?.id, roundId]);
+  useEffect(() => {
+    // Cartoon "thunk" on every channel change; decorative, so skipped for reduced motion.
+    const set = tv.current;
+    if (
+      !video ||
+      typeof set?.animate !== "function" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    set.animate(
+      [
+        { transform: "rotate(0) scale(1)" },
+        { transform: "rotate(-2.5deg) scale(1.02)" },
+        { transform: "rotate(2deg) scale(0.99)" },
+        { transform: "rotate(-1deg)" },
+        { transform: "rotate(0) scale(1)" },
+      ],
+      { duration: 420, easing: "ease-out" },
+    );
+  }, [video?.id]);
   useEffect(() => {
     if (!video || video.demo || !enabled) return;
     let disposed = false;
@@ -199,32 +214,61 @@ export function Player({
   return (
     <div
       className={`player-shell ${video?.demo ? "simulated" : ""} ${playing ? "is-playing" : ""}`}
+      style={{ "--turn": `${Math.round(progress * 300)}deg` } as CSSProperties}
     >
-      <div className="receiver-trim" aria-hidden="true">
-        <span>CH/30</span>
-        <i />
-        <span>STEREO · SHORT WAVE</span>
-      </div>
-      <div className="player-top">
-        <span className="channel-readout" key={video?.id || "standby"}>
-          <i className="red-dot" />{" "}
-          {privateView ? "PRIVATE PREVIEW" : "CHANNEL 30"}
-        </span>
-        <span>
-          {video ? `${String(video.bucket).padStart(2, "0")} SEC` : "TUNE IN"}
-        </span>
-      </div>
-      {!privateView && video ? (
-        <p className="muted playback-hint" aria-live="polite">
-          {done
-            ? "Viewing threshold reached · waiting for the room if needed."
-            : `Voting unlocks at ${Number(votingTime(video.duration).toFixed(1))}s. ${video.duration <= 2 ? "Tiny clips play in full." : "You can leave the outro playing."}`}
-        </p>
-      ) : null}
-      <div className="screen">
+      <TvSet
+        tvRef={tv}
+        panel={
+          <>
+            <span className="channel-readout" key={video?.id || "standby"}>
+              <i className="tv-led" />
+              {privateView ? "SOLO" : "CH 30"}
+            </span>
+            <span className="bucket-readout">
+              {video ? `${String(video.bucket).padStart(2, "0")}s` : "--s"}
+            </span>
+          </>
+        }
+        console={
+          <div className="player-bottom">
+            <span className="sound-note">
+              <Volume2 size={15} />
+              {video?.demo ? "Demo audio off" : "Sound & captions in player"}
+            </span>
+            <div className="mini-progress">
+              <i style={{ width: `${progress * 100}%` }} />
+            </div>
+            <span className="time-readout">
+              {video
+                ? `${Math.floor(progress * video.duration)} / ${video.duration}s`
+                : "0 / 30s"}
+            </span>
+            {privateView && video ? (
+              <button
+                className="tv-button"
+                disabled={!enabled}
+                onClick={
+                  playing
+                    ? () => {
+                        player.current?.pauseVideo();
+                        setPlaying(false);
+                      }
+                    : done
+                      ? replay
+                      : play
+                }
+                aria-label={playing ? "Pause" : "Replay"}
+              >
+                {playing ? <Pause size={16} /> : <RotateCcw size={16} />}
+              </button>
+            ) : null}
+          </div>
+        }
+      >
         {!video ? (
           <div className="idle-screen">
-            <div className="signal-bars" aria-hidden="true">
+            <div className="test-bars" aria-hidden="true">
+              <i />
               <i />
               <i />
               <i />
@@ -232,14 +276,13 @@ export function Player({
               <i />
               <i />
             </div>
-            <div className="test-card">
-              <Radio size={54} strokeWidth={1.3} />
-            </div>
-            <span>PLEASE STAND BY.</span>
+            <span className="tv-face" aria-hidden="true">
+              <i />
+              <i />
+              <b />
+            </span>
+            <span className="standby-title">PLEASE STAND BY!</span>
             <p>Your next questionable viewing decision awaits.</p>
-            <small className="standby-frequency">
-              CH 30 / GOOD VIBES ONLY / 1–30 SEC
-            </small>
           </div>
         ) : video.demo ? (
           <div
@@ -291,11 +334,13 @@ export function Player({
         )}
         {video && !video.demo && !enabled ? (
           <div className="enable-screen">
-            <Play size={38} />
-            <h3>Ready when you are.</h3>
-            <p>Enable the YouTube player to watch with sound.</p>
+            <span className="play-circle static" aria-hidden="true">
+              <Play fill="currentColor" size={30} />
+            </span>
+            <h3>Ready when you are!</h3>
+            <p>Switch on the YouTube player to watch with sound.</p>
             <button className="button coral" onClick={() => setEnabled(true)}>
-              Enable player
+              Switch it on
             </button>
           </div>
         ) : null}
@@ -305,44 +350,14 @@ export function Player({
             <button onClick={play}>Tap to play</button>
           </div>
         ) : null}
-      </div>
-      <div className="player-bottom">
-        <span>
-          <Volume2 size={16} />
-          {video?.demo ? "Demo audio off" : "Sound & captions in player"}
-        </span>
-        <div className="mini-progress">
-          <i style={{ width: `${progress * 100}%` }} />
-        </div>
-        <span>
-          {video
-            ? `${Math.floor(progress * video.duration)} / ${video.duration}s`
-            : "0 / 30s"}
-        </span>
-        {privateView && video ? (
-          <button
-            disabled={!enabled}
-            onClick={
-              playing
-                ? () => {
-                    player.current?.pauseVideo();
-                    setPlaying(false);
-                  }
-                : done
-                  ? replay
-                  : play
-            }
-            aria-label={playing ? "Pause" : "Replay"}
-          >
-            {playing ? <Pause size={16} /> : <RotateCcw size={16} />}
-          </button>
-        ) : null}
-      </div>
-      <div className="receiver-foot" aria-hidden="true">
-        <span className="speaker-grille" />
-        <span>CHANNEL THIRTY</span>
-        <span className="receiver-led" />
-      </div>
+      </TvSet>
+      {!privateView && video ? (
+        <p className="playback-hint" aria-live="polite">
+          {done
+            ? "Viewing threshold reached · waiting for the room if needed."
+            : `Voting unlocks at ${Number(votingTime(video.duration).toFixed(1))}s. ${video.duration <= 2 ? "Tiny clips play in full." : "You can leave the outro playing."}`}
+        </p>
+      ) : null}
       {drift && video && video.duration > 3 ? (
         <button
           className="resync"

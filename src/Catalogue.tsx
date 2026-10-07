@@ -10,14 +10,16 @@ import {
   Check,
   Flag,
   Star,
-  Zap,
-  Radio,
+  Crown,
+  Swords,
+  Tv,
 } from "lucide-react";
 import { createRoom, navigate, request, submitLink, authed } from "./api";
 import { DEFAULT_SETTINGS, type Video } from "../shared/model";
 import { Player } from "./Player";
 import { Challenge } from "./Setup";
 import { revealPlayer } from "./presentation";
+import { Burst, TvSet } from "./Brand";
 export function Submit({ onVideo }: { onVideo?: (v: Video) => void }) {
   const [open, setOpen] = useState(false),
     [url, setUrl] = useState(""),
@@ -135,59 +137,32 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
   }
   return (
     <>
-      <section className="hero">
+      <section className="page-heading surf-heading">
         <div>
-          <span className="eyebrow">
-            <i className="red-dot" /> INDEPENDENT TELEVISION. QUESTIONABLE
-            TASTE.
+          <span className="sticker-tag teal">
+            WARM-UP ROUND · CHANNEL SURFING
           </span>
           <h1>
-            Small clips.
+            Flick the dial.
             <br />
-            <span>Big nonsense.</span>
+            <span className="pop teal">Find the funny.</span>
           </h1>
           <p>
-            Welcome to the internet’s least predictable TV station.
-            <br />
-            Tune in. Bring your people. Find your kind of funny.
+            Random tiny comedy, one to thirty seconds at a time. Rate what
+            cracks you up and help crown the best clip for every length.
           </p>
         </div>
-        <div className="hero-objects" aria-hidden="true">
-          <div className="broadcast-pass">
-            <Radio size={25} />
-            <span>MEMBER OF THE</span>
-            <strong>
-              short attention
-              <br />
-              club.
-            </strong>
-            <small>NO CONTEXT REQUIRED</small>
-            <div className="pass-barcode" />
-          </div>
-          <div className="hero-stamp">
-            <span>MAXIMUM</span>
-            <strong>30</strong>
-            <span>SECONDS OF NONSENSE</span>
-            <i>✦</i>
-          </div>
-          <span className="sticker-zap">
-            <Zap fill="currentColor" size={31} />
-          </span>
-        </div>
+        <Burst className="count-burst">
+          <strong>{total || "…"}</strong>
+          <small>clips on the dial</small>
+        </Burst>
       </section>
       <div className="discover-grid">
         <section className="watch-panel">
-          <div className="section-heading">
-            <h2>
-              <span className="live-pill">ON AIR</span> The surprise channel
-            </h2>
-            <span>
-              {total ? `${total} CLIPS ON THE DIAL` : "FINDING THE SIGNAL"}
-            </span>
-          </div>
-          <div className="surf-controls tuning-console">
+          <Player />
+          <div className="surf-controls remote">
             <label>
-              <Clock size={16} />
+              <Clock size={18} />
               <select
                 aria-label="Video length"
                 value={bucket}
@@ -208,10 +183,8 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
             >
               <Shuffle size={19} />
               {busy ? "Tuning in…" : "Tune me in"}
-              <ArrowUpRight size={18} />
             </button>
           </div>
-          <Player />
           <Challenge onToken={setToken} />
           {error ? (
             <p className="error" role="alert">
@@ -228,13 +201,12 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
         </section>
         <aside className="discovery-aside">
           <div className="party-card">
-            <div className="party-art">
-              <div className="avatar a1">☺</div>
-              <div className="avatar a2">✦</div>
-              <div className="avatar a3">☺</div>
-              <div className="speech">HAHA.</div>
+            <div className="party-art" aria-hidden="true">
+              <span className="avatar a1">☺</span>
+              <span className="avatar a2">✦</span>
+              <span className="avatar a3">☻</span>
+              <span className="speech">HAHA!</span>
             </div>
-            <span className="eyebrow">BETTER WITH YOUR PEOPLE</span>
             <h2>
               Same clip.
               <br />
@@ -244,44 +216,26 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
               Start a room, send the link, and find your collective sense of
               humour.
             </p>
-            <button className="button dark full" onClick={onSetup}>
+            <button className="button grape full" onClick={onSetup}>
               Watch with friends
               <Users size={18} />
             </button>
             <small>Up to 16 people. Zero sign-ups.</small>
           </div>
-          <div className="challenge-card">
-            <Trophy size={23} />
-            <div>
-              <h3>Got a champion?</h3>
-              <p>Draft your funniest clip. Let it battle.</p>
-              <a href="#tournament">
-                Enter tournament mode <ArrowUpRight size={16} />
-              </a>
-            </div>
-          </div>
+          <a className="challenge-card" href="#clash">
+            <Trophy size={30} />
+            <span>
+              <strong>Got a champion?</strong>
+              <small>Draft your funniest clip and make it fight.</small>
+            </span>
+            <ArrowUpRight size={20} />
+          </a>
         </aside>
-      </div>
-      <div className="feature-strip">
-        <div>
-          <span>01</span>
-          <strong>Find something unexpected.</strong>
-          <p>Turn the dial. Follow the nonsense.</p>
-        </div>
-        <div>
-          <span>02</span>
-          <strong>Let your laughs count.</strong>
-          <p>Your laugh is the only algorithm.</p>
-        </div>
-        <div>
-          <span>03</span>
-          <strong>Bring your friends along.</strong>
-          <p>Watch together. Settle it in the bracket.</p>
-        </div>
       </div>
     </>
   );
 }
+const SHELF_COLOURS = ["tangerine", "teal", "grape", "butter"];
 export function Leaderboard() {
   const [buckets, setBuckets] = useState<
       { bucket: number; count: number; winner: Video | null }[]
@@ -318,20 +272,23 @@ export function Leaderboard() {
   return (
     <>
       <section className="page-heading">
-        <span className="eyebrow">THE COMMUNITY’S SHORTLIST</span>
-        <h1>
-          Every second
-          <br />
-          <span>has a favourite.</span>
-        </h1>
-        <p>
-          Thirty lengths. Thirty contenders. Rated by people here, not YouTube.
-        </p>
+        <div>
+          <span className="sticker-tag grape">THE HALL OF FAME</span>
+          <h1>
+            Every second
+            <br />
+            <span className="pop">has a champ.</span>
+          </h1>
+          <p>
+            Thirty lengths. Thirty title holders. Rated by people here, not
+            YouTube.
+          </p>
+        </div>
       </section>
       {error ? <p className="error">{error}</p> : null}
       <div className="library-toolbar">
         <div className="shelf-tabs" role="group" aria-label="Duration shelves">
-          {["All tapes", "01–10s", "11–20s", "21–30s"].map((label, i) => (
+          {["All lengths", "1–10s", "11–20s", "21–30s"].map((label, i) => (
             <button
               key={label}
               aria-pressed={shelf === i}
@@ -343,15 +300,15 @@ export function Leaderboard() {
         </div>
         <span className="library-inventory">
           {loading
-            ? "CATALOGUING…"
-            : `${buckets.reduce((total, b) => total + b.count, 0)} CONTENDERS · 30 SHELVES`}
+            ? "Counting contenders…"
+            : `${buckets.reduce((total, b) => total + b.count, 0)} contenders · 30 titles`}
         </span>
       </div>
       {selected ? (
         <div className="leader-preview" ref={preview}>
           <div className="preview-caption">
-            <span className="eyebrow">
-              NOW ON THE DECK · {selected.duration}s
+            <span className="sticker-tag">
+              NOW SHOWING · {selected.duration}s
             </span>
             <button
               className="text-button"
@@ -366,31 +323,31 @@ export function Leaderboard() {
       ) : null}
       {loading ? (
         <p className="library-loading" role="status">
-          Finding the good tapes…
+          Polishing the trophies…
         </p>
       ) : null}
       <div className="leader-grid" key={shelf}>
-        {shownBuckets.map((b) => (
+        {shownBuckets.map((b, i) => (
           <button
             key={b.bucket}
-            className="leader-card"
+            className={`leader-card c-${SHELF_COLOURS[b.bucket % 4]}`}
+            style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}
             disabled={!b.winner}
             onClick={() => setSelected(b.winner!)}
           >
             <div className="leader-top">
               <strong>
-                {String(b.bucket).padStart(2, "0")}
-                <small>s</small>
+                {b.bucket}
+                <small>sec</small>
               </strong>
-              <Trophy size={20} />
+              <Trophy size={22} />
             </div>
             <div className="leader-cover" aria-hidden="true">
               {b.winner?.thumbnail ? (
                 <img src={b.winner.thumbnail} alt="" loading="lazy" />
               ) : (
-                <Radio size={38} />
+                <span className="cover-face">{b.winner ? "▶" : "?"}</span>
               )}
-              <span>CHANNEL 30 · VOL. {String(b.bucket).padStart(2, "0")}</span>
             </div>
             <h3>{b.winner?.title || "An open throne."}</h3>
             <p>{b.winner?.creator || "No eligible clips yet."}</p>
@@ -401,14 +358,14 @@ export function Leaderboard() {
                   ? `${b.winner.average?.toFixed(1)} · ${b.winner.count} ratings`
                   : "Awaiting ratings"}
               </span>
-              <span>
+              <span className="status-chip">
                 {(b.winner?.count || 0) >= 10 && (b.winner?.sessions || 0) >= 3
                   ? "Established"
                   : b.winner?.count
                     ? "Provisional"
                     : b.winner
                       ? "First laugh needed"
-                      : "Empty shelf"}
+                      : "Empty"}
               </span>
             </div>
             <small>{b.count} contenders</small>
@@ -418,63 +375,129 @@ export function Leaderboard() {
     </>
   );
 }
-export function TournamentIntro({ onSetup }: { onSetup: () => void }) {
+export function ClashHome({ onSetup }: { onSetup: () => void }) {
   return (
     <>
       <section className="hero">
-        <div>
-          <span className="eyebrow">THE SHORT CLIP SHOWDOWN</span>
+        <div className="hero-copy">
+          <span className="sticker-tag">THE 30-SECOND COMEDY KNOCKOUT</span>
           <h1>
-            Ten chances.
+            Funniest clip
             <br />
-            <span>One champion.</span>
+            <span className="pop">wins.</span>
           </h1>
           <p>
-            Pick the funniest video in your private hand.
-            <br />
-            Then let the room decide who brought the laughs.
+            Everyone gets a secret hand of ten tiny videos. Back your best, go
+            head-to-head, and let the room crown a champion.
           </p>
-          <button className="button coral" onClick={onSetup}>
-            Create a tournament
-            <Trophy size={19} />
-          </button>
+          <div className="hero-actions">
+            <button className="button coral big" onClick={onSetup}>
+              Start a Clash
+              <Swords size={22} />
+            </button>
+            <a className="button outline" href="#discover">
+              Just surf clips
+              <Tv size={18} />
+            </a>
+          </div>
+          <ul className="hero-facts">
+            <li>2–16 players</li>
+            <li>No sign-ups</li>
+            <li>1–30 sec clips</li>
+          </ul>
         </div>
-        <div className="tournament-art">
-          <div className="ticket t1">
-            YOUR HAND<span>10</span>
-          </div>
-          <div className="ticket t2">
-            <Trophy size={68} strokeWidth={1.2} />
-            <strong>THE CHAMPION</strong>
-          </div>
+        <div className="hero-stage" aria-hidden="true">
+          <TvSet
+            className="tv-hero"
+            panel={
+              <>
+                <span className="channel-readout">
+                  <i className="tv-led" />
+                  LIVE
+                </span>
+                <span className="bucket-readout">R1</span>
+              </>
+            }
+          >
+            <div className="vs-screen">
+              <div className="vs-card a">
+                <b>A</b>
+                <span>Cat vs. cucumber</span>
+              </div>
+              <Burst className="vs-burst">VS</Burst>
+              <div className="vs-card b">
+                <b>B</b>
+                <span>Dad meets rake</span>
+              </div>
+              <div className="vs-ticker">
+                <span>
+                  ROUND 1 · THE ROOM IS VOTING · WHO BROUGHT THE LAUGHS?
+                </span>
+              </div>
+            </div>
+          </TvSet>
+          <Burst className="float-sticker s1">HA!</Burst>
+          <span className="float-sticker s2">★</span>
+          <span className="float-sticker s3">30s MAX</span>
         </div>
       </section>
-      <div className="format-info">
-        <article>
-          <Shuffle size={28} />
-          <h2>Deal me ten.</h2>
-          <p>
-            Ten unexpected videos just for you. Nobody else gets your cards.
-            Watch privately and back your funniest find.
-          </p>
-        </article>
-        <article>
-          <LinkIcon size={28} />
-          <h2>Bring a favourite.</h2>
+      <section className="steps">
+        <h2 className="section-title">How a Clash works</h2>
+        <div className="step-grid">
+          <article className="step c-tangerine">
+            <span className="step-num">1</span>
+            <Shuffle size={30} />
+            <h3>Get dealt ten.</h3>
+            <p>
+              Ten unexpected videos just for you. Nobody else sees your cards.
+              Watch them privately.
+            </p>
+          </article>
+          <article className="step c-teal">
+            <span className="step-num">2</span>
+            <Crown size={30} />
+            <h3>Back your best.</h3>
+            <p>
+              Pick the one that made you snort. Or bring a favourite with a
+              YouTube link.
+            </p>
+          </article>
+          <article className="step c-grape">
+            <span className="step-num">3</span>
+            <Trophy size={30} />
+            <h3>Battle it out.</h3>
+            <p>
+              Clips meet head-to-head. Everyone watches together and votes. Last
+              clip standing wins.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section className="mode-cards">
+        <article className="mode-card">
+          <LinkIcon size={26} />
+          <h3>Bring a favourite</h3>
           <p>
             Already have a clip that never misses? Submit its YouTube link or
             pick from the catalogue.
           </p>
         </article>
-        <article>
-          <Clock size={28} />
-          <h2>Your length. Your rules.</h2>
+        <article className="mode-card">
+          <Clock size={26} />
+          <h3>Your length, your rules</h3>
           <p>
-            Choose an exact second bucket, a maximum, or a range. Every
-            contender plays by the same rule.
+            Choose an exact second, a maximum, or a range. Every contender plays
+            by the same rule.
           </p>
         </article>
-      </div>
+        <a className="mode-card surf-link" href="#discover">
+          <Tv size={26} />
+          <h3>
+            Warm up first <ArrowUpRight size={20} />
+          </h3>
+          <p>Channel surf random clips solo or with friends and rate them.</p>
+        </a>
+      </section>
     </>
   );
 }

@@ -47,16 +47,18 @@ export function Review() {
   return (
     <>
       <section className="page-heading review-heading">
-        <span className="eyebrow">CURATED DISCOVERY · {batch.date}</span>
-        <h1>
-          A fresh batch.
-          <br />
-          <span>Is this closer?</span>
-        </h1>
-        <p>
-          Thirty new finds from the community meme playlists. Preview them at
-          your own pace, then tell us which ones hit or miss.
-        </p>
+        <div>
+          <span className="sticker-tag teal">FRESH BATCH · {batch.date}</span>
+          <h1>
+            A fresh batch.
+            <br />
+            <span className="pop teal">Is this closer?</span>
+          </h1>
+          <p>
+            Thirty new finds from the community meme playlists. Preview them at
+            your own pace, then tell us which ones hit or miss.
+          </p>
+        </div>
       </section>
       {error ? (
         <p className="error" role="alert">
@@ -139,8 +141,8 @@ export function Review() {
               ))}
             </div>
             <div className="stack-footer">
-              <i className="online-dot" /> {index + 1} / {videos.length} ON THE
-              DECK
+              <i className="online-dot" /> {index + 1} / {videos.length} NOW
+              SHOWING
             </div>
           </aside>
         </div>

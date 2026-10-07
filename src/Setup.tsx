@@ -109,7 +109,9 @@ export function RoomSetup({
         >
           <X />
         </button>
-        <span className="eyebrow">MAKE IT A WATCHPARTY</span>
+        <span className={`sticker-tag ${mode === "browse" ? "teal" : ""}`}>
+          {mode === "browse" ? "MAKE IT A WATCHPARTY" : "SET UP A CLASH"}
+        </span>
         <h2 id="setup-title">
           Your friends.
           <br />
@@ -260,7 +262,11 @@ export function RoomSetup({
           onClick={create}
           disabled={busy || capacity === undefined || shortage}
         >
-          {busy ? "Creating…" : "Create room"}
+          {busy
+            ? "Creating…"
+            : mode === "browse"
+              ? "Create room"
+              : "Create my Clash"}
           <ArrowUpRight size={18} />
         </button>
         <small className="muted">
@@ -295,8 +301,8 @@ export function JoinRoom({
   }
   return (
     <section className="join-panel">
-      <span className="eyebrow">ROOM {id.toUpperCase()}</span>
-      <h1>You’re invited.</h1>
+      <span className="sticker-tag">ROOM {id.toUpperCase()}</span>
+      <h1>You’re invited!</h1>
       <p>Bring a nickname. We’ll bring the clips.</p>
       <label>
         Your nickname

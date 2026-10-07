@@ -1,4 +1,4 @@
-/* Channel 30: community playlist metadata only. No video downloads or AI processing. */
+/* Clip Clash (formerly Channel 30): community playlist metadata only. No video downloads or AI processing. */
 var C30 = {
   searches: 1, // Find related curated playlists, not broad keyword-selected videos.
   playlistPages: 5,

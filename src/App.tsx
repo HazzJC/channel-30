@@ -1,23 +1,29 @@
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
-  Radio,
-  Shuffle,
+  Swords,
+  Tv,
   Trophy,
   Users,
   X,
   Info,
   ShieldCheck,
-  Sparkles,
   ListVideo,
 } from "lucide-react";
-import { Discover, Leaderboard, TournamentIntro } from "./Catalogue";
+import { ClashHome, Discover, Leaderboard } from "./Catalogue";
 import { RoomSetup } from "./Setup";
 import { Room } from "./Room";
 import { Review } from "./Review";
 import { API, authed, navigate, request } from "./api";
+import { Logo, LogoIntro } from "./Brand";
+// "tournament" was the old home of the knockout; keep old links working.
+const currentRoute = () => {
+  const hash = location.hash.slice(1);
+  return !hash || hash === "tournament" ? "clash" : hash;
+};
 export default function App() {
-  const [route, setRoute] = useState(location.hash.slice(1) || "discover"),
+  const [route, setRoute] = useState(currentRoute),
+    [landedHome] = useState(() => currentRoute() === "clash"),
     [setup, setSetup] = useState<"browse" | "tournament">(),
     [info, setInfo] = useState<"how" | "privacy">(),
     [demo, setDemo] = useState(false),
@@ -26,7 +32,7 @@ export default function App() {
     [joinError, setJoinError] = useState("");
   useEffect(() => {
     const listener = () => {
-      setRoute(location.hash.slice(1) || "discover");
+      setRoute(currentRoute());
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", listener);
@@ -50,42 +56,30 @@ export default function App() {
   }
   return (
     <div className="app">
-      <div className="desktop-bar">
-        <span>
-          <Radio size={13} /> CHANNEL 30 BROADCAST SYSTEM
-        </span>
-        <span className="desktop-status">
-          <i className="online-dot" /> SMALL CLIPS. GOOD COMPANY.
-        </span>
-      </div>
+      {landedHome ? <LogoIntro /> : null}
       <header className="site-header">
-        <a className="logo" href="#discover" aria-label="Channel 30 home">
-          <span className="logo-icon">
-            <Radio size={24} strokeWidth={1.8} />
-          </span>
-          channel<span className="logo-number">30</span>
-          <i>✦</i>
+        <a className="logo" href="#clash" aria-label="Clip Clash home">
+          <Logo />
         </a>
         <nav aria-label="Main navigation">
-          <a className={route === "discover" ? "active" : ""} href="#discover">
-            <Shuffle size={15} />
-            Discover
+          <a className={route === "clash" ? "active" : ""} href="#clash">
+            <Swords size={17} />
+            Clash
           </a>
-          <a
-            className={route === "tournament" ? "active" : ""}
-            href="#tournament"
-          >
-            <Trophy size={15} />
-            Tournament
+          <a className={route === "discover" ? "active" : ""} href="#discover">
+            <Tv size={17} />
+            Surf
           </a>
           <a
             className={route === "leaderboard" ? "active" : ""}
             href="#leaderboard"
           >
-            The shortlist
+            <Trophy size={17} />
+            Hall of Fame
           </a>
           <a className={route === "review" ? "active" : ""} href="#review">
-            <ListVideo size={15} /> Preview
+            <ListVideo size={17} />
+            Fresh batch
           </a>
         </nav>
         <button
@@ -93,12 +87,12 @@ export default function App() {
           onClick={() => setJoinOpen(true)}
         >
           Join a room
-          <ArrowUpRight size={15} />
+          <ArrowUpRight size={16} />
         </button>
       </header>
       {demo ? (
         <div className="demo-banner">
-          <Info size={14} />
+          <Info size={15} />
           <span>
             Local demo · clips are simulated. Real YouTube discovery starts
             after account setup.
@@ -108,58 +102,39 @@ export default function App() {
           </a>
         </div>
       ) : null}
-      <main key={route} className="studio-window">
-        <div className="window-chrome" aria-hidden="true">
-          <span className="window-lights">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span>
-            {roomId
-              ? "WATCHPARTY / LIVE STUDIO"
-              : route === "tournament"
-                ? "THE SHORT CLIP SHOWDOWN"
-                : route === "leaderboard"
-                  ? "THE COMMUNITY TAPE LIBRARY"
-                  : route === "review"
-                    ? "THE PREVIEW SUITE"
-                    : route === "admin"
-                      ? "STATION CONTROL"
-                      : "WELCOME TO THE SHORT ATTENTION CLUB"}
-          </span>
-          <Sparkles size={13} />
-        </div>
+      <main key={route} className={`page page-${roomId ? "room" : route}`}>
         {roomId ? (
           <Room key={roomId} id={roomId} />
         ) : route === "leaderboard" ? (
           <Leaderboard />
-        ) : route === "tournament" ? (
-          <TournamentIntro onSetup={() => setSetup("tournament")} />
+        ) : route === "discover" ? (
+          <Discover onSetup={() => setSetup("browse")} />
         ) : route === "admin" ? (
           <Admin />
         ) : route === "review" ? (
           <Review />
         ) : (
-          <Discover onSetup={() => setSetup("browse")} />
+          <ClashHome onSetup={() => setSetup("tournament")} />
         )}
       </main>
       <footer>
-        <div>
-          <a className="footer-logo" href="#discover">
-            channel30 ✦
+        <div className="footer-brand">
+          <a className="footer-logo" href="#clash" aria-label="Clip Clash home">
+            <Logo />
           </a>
-          <span>Short attention span. Good company.</span>
+          <span>Tiny clips. Big showdowns.</span>
         </div>
-        <div>
+        <div className="footer-links">
           <button onClick={() => setInfo("how")}>How it works</button>
           <button onClick={() => setInfo("privacy")}>
             Privacy & your data
           </button>
           <a href="#review">Latest review batch</a>
           <a href="#admin">Admin</a>
-          <span>1–30 seconds. That’s the whole point.</span>
         </div>
+        <span className="footer-note">
+          1–30 seconds. That’s the whole point.
+        </span>
       </footer>
       {setup ? (
         <RoomSetup mode={setup} onClose={() => setSetup(undefined)} />
@@ -180,8 +155,8 @@ export default function App() {
             >
               <X />
             </button>
-            <Users size={30} />
-            <h2 id="join-title">Your people are waiting.</h2>
+            <Users size={34} className="modal-icon" />
+            <h2 id="join-title">Your people are waiting!</h2>
             <label>
               Room code or invite link
               <input
@@ -218,7 +193,7 @@ export default function App() {
             >
               <X />
             </button>
-            <span className="eyebrow">CHANNEL 30</span>
+            <span className="sticker-tag">CLIP CLASH</span>
             <h2 id="info-title">
               {info === "how"
                 ? "Little clips. Big opinions."
@@ -227,9 +202,10 @@ export default function App() {
             {info === "how" ? (
               <>
                 <p>
-                  Channel surf a catalogue of complete YouTube videos lasting
-                  one to thirty seconds. Rate what makes you laugh and help find
-                  a community favourite for each length.
+                  Clip Clash is a comedy knockout for tiny videos. Channel surf
+                  a catalogue of complete YouTube videos lasting one to thirty
+                  seconds. Rate what makes you laugh and help find a community
+                  favourite for each length.
                 </p>
                 <p>
                   In a tournament, choose your best clip from a private hand of
@@ -324,11 +300,13 @@ function Admin() {
   return (
     <>
       <section className="page-heading">
-        <span className="eyebrow">
-          <ShieldCheck size={15} /> COLLECTION & MODERATION
-        </span>
-        <h1>Behind the channels.</h1>
-        <p>Automatic acceptance. Visible health. Reactive moderation.</p>
+        <div>
+          <span className="sticker-tag teal">
+            <ShieldCheck size={15} /> COLLECTION & MODERATION
+          </span>
+          <h1>Behind the scenes.</h1>
+          <p>Automatic acceptance. Visible health. Reactive moderation.</p>
+        </div>
       </section>
       {error ? (
         <div className="error" role="alert">

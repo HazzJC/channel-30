@@ -1,6 +1,6 @@
-# Channel 30
+# Clip Clash
 
-Channel surf short comedy, watch with friends, or draft a video to win a knockout tournament. Static React/TypeScript frontend, Cloudflare Workers + SQLite Durable Objects + D1 backend, Google Apps Script metadata collector. No Sites dependency.
+The 30-second comedy knockout: get dealt ten tiny videos, back your funniest, and let the room crown a champion. Channel surf short comedy solo or with friends as a warm-up. Formerly Channel 30; deployed resources (Pages project, Worker, D1, Apps Script collector) keep their `channel-30` names. Static React/TypeScript frontend, Cloudflare Workers + SQLite Durable Objects + D1 backend, Google Apps Script metadata collector. No Sites dependency.
 
 ## Deployment
 
@@ -33,7 +33,7 @@ After disabling Google billing, the collector completed successfully in 38 secon
 
 CI uses standard Ubuntu runners, a ten-minute timeout, and cancellation of superseded verification runs. The optional Pages workflow limits build/deployment time and retains its deployment artifact for one day. GitHub's gross usage display can show a dollar amount that is fully offset by included-usage discounts; that is not an amount owed.
 
-Keep Workers on Free, Google project billing disabled, and the Actions budget at $0 with Stop usage enabled. Upgrading plans, re-linking Google billing, raising budgets, or adding paid services would require a new billing review. This audit covers Channel 30's services; it does not cancel unrelated subscriptions, other Google projects, domain renewals, or charges incurred before billing was disabled.
+Keep Workers on Free, Google project billing disabled, and the Actions budget at $0 with Stop usage enabled. Upgrading plans, re-linking Google billing, raising budgets, or adding paid services would require a new billing review. This audit covers Clip Clash's services; it does not cancel unrelated subscriptions, other Google projects, domain renewals, or charges incurred before billing was disabled.
 
 References: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [D1 free-limit enforcement](https://developers.cloudflare.com/d1/platform/pricing/#frequently-asked-questions), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Pages static asset pricing](https://developers.cloudflare.com/pages/functions/pricing/#static-asset-requests), [Apps Script quota stops](https://developers.google.com/apps-script/guides/services/quotas), [Google project billing](https://cloud.google.com/billing/docs/how-to/modify-project#disable_billing_for_a_project), [GitHub budget enforcement](https://docs.github.com/en/billing/how-tos/set-up-budgets).
 
@@ -54,7 +54,7 @@ Open `http://127.0.0.1:5173`. The API runs on port 8787. Local setup writes igno
 
 ## Product rules
 
-The interface is a tactile broadcast desktop: molded receiver frames, a CRT-style standby screen, enamel buttons, paper notes and a video tape library with live thumbnails. Route changes, private hands, countdowns, rating trays and champion reveals use bounded CSS motion; the reduced-motion preference disables animations and transitions. Decorative effects stay outside the official YouTube player. Desktop and 390px layouts, room setup, solo readiness/countdown/playback and replaceable ratings were checked in the browser after the visual upgrade. These checks use simulated clips for room transitions; real provider previews are checked separately on the deployed frontend.
+The interface is Saturday-morning cartoon TV: thick ink outlines, hard offset shadows, a sunny butter/tangerine/teal/grape palette, Titan One headings with Fredoka body text, a "Bonk!" logo (two TV mascots headbutting over an arched wordmark, with a once-per-session animated intro on the home page), and a chunky illustrated CRT set around every player (antenna, knobs, speaker grille, a dial that turns with playback). The tournament is the home page; channel surfing is the warm-up. Page entrances, dealt hands, channel-change shakes, countdown bursts, VS face-offs and champion confetti use lively CSS motion; the reduced-motion preference disables animations and transitions. Decorative effects stay outside the official YouTube player. Desktop and 390px layouts, the home, surf, Hall of Fame and setup screens, and a full two-player tournament (lobby, private hand, countdown, playback, voting, champion) plus solo rating were checked in a headless browser after the redesign. These checks use simulated clips for room transitions; real provider previews are checked separately on the deployed frontend.
 
 - Whole videos from 1 through 30 seconds. Exact buckets round duration; maximum/range filters use the unrounded reported duration.
 - Browse alone or together. One current 1–5 rating per guest/video, with separate room results. Public ranking uses `(sum + 30) / (count + 10)` and requires ten guest identities across three sessions for established status.

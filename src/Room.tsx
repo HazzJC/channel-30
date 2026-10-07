@@ -17,6 +17,7 @@ import {
 import { authed, request } from "./api";
 import { ruleLabel, type Video } from "../shared/model";
 import { useRoom } from "./useRoom";
+import { Burst } from "./Brand";
 import { JoinRoom } from "./Setup";
 import { Player } from "./Player";
 import { Submit, Report } from "./Catalogue";
@@ -124,16 +125,16 @@ function ConnectedRoom({ id }: { id: string }) {
   const chosen =
     (selected && room.hand.find((v) => v.id === selected.id)) || selected;
   const phaseLabel: Record<string, string> = {
-    lobby: "Waiting for your people",
-    draft: "Pick your funniest",
+    lobby: "Waiting for challengers",
+    draft: "Pick your fighter",
     ready: "Ready when you are",
     countdown: "Here we go…",
-    playing: "Eyes on the clip",
+    playing: "Eyes on the screen!",
     rating: "How funny was that?",
     results: "The room has spoken",
     voting: "Which one wins?",
-    paused: "A quick timeout",
-    complete: "We have a champion",
+    paused: "Quick timeout",
+    complete: "We have a champion!",
   };
   const next = () => {
     let target = bucket;
@@ -160,8 +161,8 @@ function ConnectedRoom({ id }: { id: string }) {
     <div className={`broadcast-room phase-${room.phase}`}>
       <div className="room-header">
         <div>
-          <span className="eyebrow">
-            {tournament ? "THE SHORT CLIP SHOWDOWN" : "ON AIR TOGETHER"} · ROOM{" "}
+          <span className="sticker-tag">
+            {tournament ? "CLIP CLASH" : "SURFING TOGETHER"} · ROOM{" "}
             {id.toUpperCase()}
           </span>
           <h1 key={room.phase} className="phase-title">
@@ -206,9 +207,11 @@ function ConnectedRoom({ id }: { id: string }) {
       ) : null}
       {room.phase === "countdown" ? (
         <div className="countdown-stage" role="status">
-          <span>EVERYBODY IN? HERE WE GO.</span>
-          <strong key={startDelay}>{startDelay || "GO!"}</strong>
-          <span>THE SIGNAL STARTS TOGETHER</span>
+          <span>EVERYBODY IN? HERE WE GO!</span>
+          <Burst className="countdown-burst" key={startDelay}>
+            {startDelay || "GO!"}
+          </Burst>
+          <span>EVERYONE STARTS TOGETHER</span>
         </div>
       ) : null}
       <div className="room-layout">
@@ -540,7 +543,7 @@ function ConnectedRoom({ id }: { id: string }) {
               (["rating", "results"].includes(room.phase) ||
                 (room.phase === "playing" && round.ended.includes(guestId))) ? (
                 <div className="rating-section">
-                  <span className="eyebrow">YOUR LAUGH COUNTS</span>
+                  <span className="sticker-tag teal">YOUR LAUGH COUNTS</span>
                   <h3>How funny was that?</h3>
                   <div className="rating-buttons">
                     {[
@@ -579,7 +582,7 @@ function ConnectedRoom({ id }: { id: string }) {
               ) : null}
               {tournament && room.phase === "voting" && match ? (
                 <div className="vote-section">
-                  <span className="eyebrow">
+                  <span className="sticker-tag">
                     {room.voteAttempt ? "TIEBREAK" : "THE CHOICE IS YOURS"} ·{" "}
                     {Math.max(
                       0,
@@ -596,7 +599,7 @@ function ConnectedRoom({ id }: { id: string }) {
                       return (
                         <button
                           key={entry}
-                          className={room.vote === entry ? "selected" : ""}
+                          className={`side-${i ? "b" : "a"} ${room.vote === entry ? "selected" : ""}`}
                           disabled={
                             ![match.a, match.b!].every((id) =>
                               room.matchWatched[guestId]?.includes(id),
@@ -612,6 +615,7 @@ function ConnectedRoom({ id }: { id: string }) {
                         </button>
                       );
                     })}
+                    <Burst className="vs-burst">VS</Burst>
                   </div>
                   <p className="muted">
                     {room.voteCount}/{room.roster.length} votes received. Totals
@@ -710,21 +714,27 @@ function ConnectedRoom({ id }: { id: string }) {
           {room.phase === "complete" && champ ? (
             <div className="champion-card">
               <div className="champion-confetti" aria-hidden="true">
-                {Array.from({ length: 18 }, (_, i) => (
+                {Array.from({ length: 28 }, (_, i) => (
                   <i
                     key={i}
                     style={{
-                      left: `${5 + ((i * 17) % 90)}%`,
-                      animationDelay: `${i * 45}ms`,
-                      background: ["#ed6849", "#e8be48", "#3d8072", "#9491c1"][
-                        i % 4
-                      ],
+                      left: `${3 + ((i * 37) % 94)}%`,
+                      animationDelay: `${(i % 7) * 90 + Math.floor(i / 7) * 40}ms`,
+                      background: [
+                        "var(--tangerine)",
+                        "var(--butter)",
+                        "var(--teal)",
+                        "var(--grape)",
+                        "var(--pink)",
+                      ][i % 5],
                     }}
                   />
                 ))}
               </div>
-              <span className="eyebrow">THE ROOM’S FUNNIEST</span>
-              <Trophy size={68} strokeWidth={1.2} />
+              <span className="sticker-tag">THE ROOM’S FUNNIEST</span>
+              <Burst className="champion-burst" spikes={16}>
+                <Trophy size={64} strokeWidth={2} />
+              </Burst>
               <h2>{champ.video.title}</h2>
               <p>
                 Backed by {room.members.find((m) => m.id === champ.owner)?.name}
@@ -745,7 +755,7 @@ function ConnectedRoom({ id }: { id: string }) {
         <aside className="room-aside">
           <div className="people-card">
             <div className="section-heading">
-              <h3>The room</h3>
+              <h3>The players</h3>
               <Users size={17} />
             </div>
             {room.members.map((m, i) => (
@@ -802,7 +812,7 @@ function ConnectedRoom({ id }: { id: string }) {
               </div>
               {[...new Set(room.matches.map((m) => m.round))].map((r) => (
                 <div className="bracket-round" key={r}>
-                  <span className="eyebrow">ROUND {r}</span>
+                  <span className="round-label">ROUND {r}</span>
                   {room.matches
                     .filter((m) => m.round === r)
                     .map((m) => (
