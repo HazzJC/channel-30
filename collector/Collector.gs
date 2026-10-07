@@ -5,7 +5,7 @@ var C30 = {
   candidates: 500,
   refresh: 250,
   deadlineMs: 240000,
-  importSize: 10,
+  importSize: 5, // Smaller live batches give the free Worker's 10ms CPU budget more headroom.
   dailySearches: 20,
   dailyReads: 2000,
   // Public upload playlists from surreal animation and absurdist micro-comedy creators.
