@@ -321,6 +321,7 @@ export function Player({
         </span>
         {privateView && video ? (
           <button
+            disabled={!enabled}
             onClick={
               playing
                 ? () => {

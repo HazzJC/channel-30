@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Shuffle,
@@ -17,6 +17,7 @@ import { createRoom, navigate, request, submitLink, authed } from "./api";
 import { DEFAULT_SETTINGS, type Video } from "../shared/model";
 import { Player } from "./Player";
 import { Challenge } from "./Setup";
+import { revealPlayer } from "./presentation";
 export function Submit({ onVideo }: { onVideo?: (v: Video) => void }) {
   const [open, setOpen] = useState(false),
     [url, setUrl] = useState(""),
@@ -286,12 +287,34 @@ export function Leaderboard() {
       { bucket: number; count: number; winner: Video | null }[]
     >([]),
     [error, setError] = useState(""),
-    [selected, setSelected] = useState<Video>();
+    [selected, setSelected] = useState<Video>(),
+    [shelf, setShelf] = useState(0),
+    [loading, setLoading] = useState(true);
+  const preview = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    let alive = true;
     request<typeof buckets>("/api/leaderboards")
-      .then(setBuckets)
-      .catch((e) => setError(e.message));
+      .then((result) => {
+        if (alive) setBuckets(result);
+      })
+      .catch((e) => {
+        if (alive) setError(e.message);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
+  useEffect(() => {
+    if (selected) revealPlayer(preview.current);
+  }, [selected?.id]);
+  const shownBuckets = shelf
+    ? buckets.filter(
+        (b) => b.bucket > (shelf - 1) * 10 && b.bucket <= shelf * 10,
+      )
+    : buckets;
   return (
     <>
       <section className="page-heading">
@@ -306,20 +329,48 @@ export function Leaderboard() {
         </p>
       </section>
       {error ? <p className="error">{error}</p> : null}
+      <div className="library-toolbar">
+        <div className="shelf-tabs" role="group" aria-label="Duration shelves">
+          {["All tapes", "01–10s", "11–20s", "21–30s"].map((label, i) => (
+            <button
+              key={label}
+              aria-pressed={shelf === i}
+              onClick={() => setShelf(i)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="library-inventory">
+          {loading
+            ? "CATALOGUING…"
+            : `${buckets.reduce((total, b) => total + b.count, 0)} CONTENDERS · 30 SHELVES`}
+        </span>
+      </div>
       {selected ? (
-        <div className="leader-preview">
+        <div className="leader-preview" ref={preview}>
+          <div className="preview-caption">
+            <span className="eyebrow">
+              NOW ON THE DECK · {selected.duration}s
+            </span>
+            <button
+              className="text-button"
+              onClick={() => setSelected(undefined)}
+            >
+              Close preview
+            </button>
+          </div>
           <Player video={selected} privateView />
           <h3>{selected.title}</h3>
-          <button
-            className="text-button"
-            onClick={() => setSelected(undefined)}
-          >
-            Close preview
-          </button>
         </div>
       ) : null}
-      <div className="leader-grid">
-        {buckets.map((b) => (
+      {loading ? (
+        <p className="library-loading" role="status">
+          Finding the good tapes…
+        </p>
+      ) : null}
+      <div className="leader-grid" key={shelf}>
+        {shownBuckets.map((b) => (
           <button
             key={b.bucket}
             className="leader-card"
@@ -353,7 +404,11 @@ export function Leaderboard() {
               <span>
                 {(b.winner?.count || 0) >= 10 && (b.winner?.sessions || 0) >= 3
                   ? "Established"
-                  : "Provisional"}
+                  : b.winner?.count
+                    ? "Provisional"
+                    : b.winner
+                      ? "First laugh needed"
+                      : "Empty shelf"}
               </span>
             </div>
             <small>{b.count} contenders</small>

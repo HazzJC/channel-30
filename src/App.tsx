@@ -9,6 +9,7 @@ import {
   Info,
   ShieldCheck,
   Sparkles,
+  ListVideo,
 } from "lucide-react";
 import { Discover, Leaderboard, TournamentIntro } from "./Catalogue";
 import { RoomSetup } from "./Setup";
@@ -82,6 +83,9 @@ export default function App() {
             href="#leaderboard"
           >
             The shortlist
+          </a>
+          <a className={route === "review" ? "active" : ""} href="#review">
+            <ListVideo size={15} /> Preview
           </a>
         </nav>
         <button

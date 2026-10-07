@@ -10,6 +10,12 @@ var C30 = {
   dailyReads: 2000,
   profile: "haiku-v1",
   relatedPlaylists: 8,
+  supplementary: [
+    "UUjWsE9cjRu5gImk99yFhwVg", // Gianni Matragrano
+    "UU4mvIQntW-fX27Ez-U-KDHw", // Luke Correia
+    "UU6MFZAOHXlKK1FI7V0XQVeA", // ProZD
+    "UUPdaxSov0mgwh77JvjQO2jQ", // Man Carrying Thing (older pages may qualify)
+  ],
   playlists: [
     "PLv3TTBr1W_9tppikBxAE_G6qjWdBljBHJ", // EpicDonutDude: Instant Regret
     "PLYb74g1gGQ0wmPN8vemhi49o6yu9TNOGm", // Instant Regret (Memes)
@@ -22,8 +28,32 @@ var C30 = {
     "ancient memes",
     "internet classics",
     "youtube haiku poetry",
+    "perfectly cut screams",
+    "play it again sam short memes",
+    "unexpected short memes",
   ],
 };
+function configureSupplementarySources() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000))
+    throw new Error("Collector is running; try configuration later.");
+  try {
+    var p = requireConfig_(),
+      related = JSON.parse(p.getProperty("RELATED_PLAYLIST_IDS") || "[]");
+    var combined = C30.supplementary.concat(
+      related.filter(function (id) {
+        return C30.supplementary.indexOf(id) < 0;
+      }),
+    );
+    p.setProperty(
+      "RELATED_PLAYLIST_IDS",
+      JSON.stringify(combined.slice(0, C30.relatedPlaylists)),
+    );
+    // Preserve primary playlists, progress, triggers, credentials and quota counters.
+  } finally {
+    lock.releaseLock();
+  }
+}
 function configureCommunityDiscovery() {
   var p = requireConfig_(),
     migrating = p.getProperty("DISCOVERY_PROFILE") !== C30.profile;
@@ -432,7 +462,7 @@ function discoverRelatedPlaylists_(p, stats, deadline) {
         title = (item.snippet && item.snippet.title) || "";
       if (
         /^PL[\w-]{10,80}$/.test(id || "") &&
-        /youtube\s*haiku|instant\s+regret|ancient\s+memes|internet\s+classics/i.test(
+        /youtube\s*haiku|instant\s+regret|ancient\s+memes|internet\s+classics|perfectly\s*cut\s*screams|play\s*it\s*again\s*sam|unexpected\s+(?:short\s+)?memes/i.test(
           title,
         ) &&
         primary.indexOf(id) < 0 &&

@@ -50,7 +50,7 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. The API runs on port 8787. Local setup writes ignored random credentials and enables 180 clearly labelled **simulated clips**. These are not actual YouTube discoveries and cannot be used to assess provider playback reliability. Use separate browsers/browser profiles to test different guest identities; tabs in one profile deliberately share an identity.
 
-`npm test` runs 73 game, player, eligibility, discovery preference, and collector tests. `npm run smoke` tests the running local backend, a two-person tournament, a full 16-player private deal, replaceable ratings, signed imports, catalogue-ID filtering, preference filtering, and persistence. `npm run build` type-checks and generates `dist/`. `npm run deploy:api` checks production configuration before deploying.
+`npm test` runs 79 game, player, eligibility, discovery preference, and collector tests. `npm run smoke` tests the running local backend, a two-person tournament, a full 16-player private deal, replaceable ratings, signed imports, catalogue-ID filtering, preference filtering, and persistence. `npm run build` type-checks and generates `dist/`. `npm run deploy:api` checks production configuration before deploying.
 
 ## Product rules
 
@@ -133,6 +133,8 @@ On 7 October 2026, two bounded community-playlist priming runs completed in 29 a
 Guest-only participation cannot establish one human per credential. Server-issued tokens, deduplication, IP/guest rate limits and optional Turnstile reduce casual manipulation. No account, voice-chat, upload, prize, or monetization feature is included.
 
 ## Source map
+
+[Discovery source audit](docs/discovery-sources.md) records the four additional channel checks and Reddit references. The four community playlists remain primary; approved creator uploads rotate through the existing fifth page after running `configureSupplementarySources`. No extra scheduled work or paid service is introduced. The preview now includes a tape queue and transport controls above the player; the public library has duration shelf tabs and scrolls opened tapes into view. Both honor reduced-motion preferences.
 
 `shared/` contains provider eligibility and the game engine. `worker/` contains authenticated APIs, rooms, catalogue, and rate limits. `src/` contains the responsive interface and visible YouTube adapter. `collector/` runs discovery externally. `migrations/` defines D1. `.github/workflows/` performs checks and optional Pages publication, not live data collection.
 

@@ -235,9 +235,11 @@ export function RoomSetup({
                 : `${capacity} eligible videos · ${ruleLabel(r)}`}
             </strong>
             <small>
-              {settings.format === "hand" && mode === "tournament"
-                ? `Ten unique videos per player. Currently supports ${Math.min(16, Math.floor((capacity || 0) / 10))} players.`
-                : "Each player picks one eligible contender."}
+              {mode === "browse"
+                ? "Invite your friends. Watch and rate the same clip together."
+                : settings.format === "hand"
+                  ? `Ten unique videos per player. Currently supports ${Math.min(16, Math.floor((capacity || 0) / 10))} players.`
+                  : "Each player picks one eligible contender."}
             </small>
           </span>
         </div>

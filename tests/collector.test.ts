@@ -150,6 +150,27 @@ function harness() {
 }
 
 describe("external collector budgets and checkpoints", () => {
+  it("configures the four requested channels without replacing successful primary sources or spending quota", () => {
+    const h = harness();
+    h.context.configureCommunityDiscovery();
+    const primary = h.properties.get("PLAYLIST_IDS");
+    h.properties.set("page:" + h.context.C30.playlists[0], "saved-progress");
+    h.properties.set(
+      "RELATED_PLAYLIST_IDS",
+      JSON.stringify(["PLrelated0123456789"]),
+    );
+    h.context.configureSupplementarySources();
+    h.context.configureSupplementarySources();
+    const extras = JSON.parse(h.properties.get("RELATED_PLAYLIST_IDS")!);
+    expect(extras).toHaveLength(5);
+    expect(new Set(extras).size).toBe(5);
+    expect(h.properties.get("PLAYLIST_IDS")).toBe(primary);
+    expect(h.properties.get("page:" + h.context.C30.playlists[0])).toBe(
+      "saved-progress",
+    );
+    expect(h.metrics().searches).toBe(0);
+    expect(h.metrics().reads).toBe(0);
+  });
   it("caps a manual review at 30 new eligible clips and preserves a partially consumed page", () => {
     const h = harness();
     const ids = Array.from(
