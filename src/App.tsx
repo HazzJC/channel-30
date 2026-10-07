@@ -322,12 +322,24 @@ function Admin() {
                 <p>{new Date(data.health.at).toLocaleString()}</p>
                 <p>
                   Discovery:{" "}
-                  {data.health.profile === "absurdist-v1"
-                    ? "Obscure memes & absurdist humour"
+                  {data.health.profile === "haiku-v1"
+                    ? "Community meme playlists & internet oddities"
                     : "Legacy collection"}{" "}
                   · {data.health.searches || 0} searches ·{" "}
                   {data.health.playlistPages || 0} playlist pages
                 </p>
+                {data.health.profile === "haiku-v1" ? (
+                  <p>
+                    {data.health.filtered || 0} ineligible records skipped
+                    before import.
+                    {data.health.unavailablePlaylists?.length
+                      ? ` ${data.health.unavailablePlaylists.length} source playlists unavailable.`
+                      : ""}
+                    {data.health.searchError
+                      ? ` Related-playlist search needs attention: ${data.health.searchError}`
+                      : ""}
+                  </p>
+                ) : null}
                 {data.health.searchBudgetReached ? (
                   <p>
                     Search budget reached. Refreshes and playlist discovery

@@ -194,7 +194,7 @@ try {
   };
   await signed("/api/collector/import", {
     batchId: randomUUID(),
-    source: "automatic:absurdist-v1",
+    source: "playlist:haiku-v1:PLYb74g1gGQ0wmPN8vemhi49o6yu9TNOGm",
     items: [preferenceItem],
   });
   assert.equal(
@@ -203,10 +203,10 @@ try {
     ),
     true,
   );
-  preferenceItem.snippet.title = "funny animal compilation";
+  preferenceItem.snippet.title = "car doggo";
   await signed("/api/collector/import", {
     batchId: randomUUID(),
-    source: "automatic:absurdist-v1",
+    source: "playlist:haiku-v1:PLYb74g1gGQ0wmPN8vemhi49o6yu9TNOGm",
     items: [preferenceItem],
   });
   await signed("/api/collector/import", {
@@ -218,8 +218,20 @@ try {
     (await api("/api/catalogue?kind=exact&min=6&max=6&limit=100")).videos.some(
       (v) => v.id === preferenceItem.id,
     ),
-    false,
-    "Filtered metadata must stay outside discovery after refresh.",
+    true,
+    "Playlist-backed clips must not be removed just because a title mentions an animal.",
+  );
+  await signed("/api/collector/import", {
+    batchId: randomUUID(),
+    source: "automatic:absurdist-v1",
+    items: [preferenceItem],
+  });
+  assert.equal(
+    (await api("/api/catalogue?kind=exact&min=6&max=6&limit=100")).videos.some(
+      (v) => v.id === preferenceItem.id,
+    ),
+    true,
+    "A delayed legacy import must not erase confirmed community playlist membership.",
   );
   await api("/api/admin/block", {
     videoId: item.id,
