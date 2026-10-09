@@ -190,8 +190,15 @@ async function route(req: Request, env: Env) {
       );
       const results = await env.DB.batch(statements);
       invalidate();
+      // "accepted" means clips new to the catalogue. Rows are never deleted, so the rowid
+      // growth across the batch counts inserts; re-sent clips only refresh metadata.
+      const after =
+        (await env.DB.prepare(
+          "SELECT COALESCE(MAX(rowid),0) count FROM videos",
+        ).first<number>("count")) || 0;
       return json({
-        accepted: results
+        accepted: Math.max(0, after - count),
+        updated: results
           .slice(0, recordCount)
           .reduce((sum, result) => sum + (result.meta.changes || 0), 0),
         rejected,
