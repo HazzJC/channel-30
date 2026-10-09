@@ -107,7 +107,7 @@ async function route(req: Request, env: Env) {
         return json({ duplicate: true });
       const count =
         (await env.DB.prepare(
-          "SELECT COUNT(*) count FROM videos",
+          "SELECT COALESCE(MAX(rowid),0) count FROM videos",
         ).first<number>("count")) || 0;
       const statements: D1PreparedStatement[] = [];
       const source = String(data.source || "automatic").slice(0, 100),
@@ -148,7 +148,7 @@ async function route(req: Request, env: Env) {
           "excluded.source='refresh' OR videos.source='guest' OR videos.retired_reason IS NOT NULL OR (videos.source LIKE 'playlist:haiku-v1:%' AND videos.discovery_enabled=1)";
         statements.push(
           env.DB.prepare(
-            `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo,discovery_enabled,channel_id,views,likes,added_at) SELECT ?,?,?,?,?,?,?,?,?,1,0,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) AND ((SELECT COUNT(*) FROM videos)<? OR EXISTS(SELECT 1 FROM videos WHERE id=?)) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=CASE WHEN ${keep} THEN videos.source ELSE excluded.source END,validated_at=excluded.validated_at,active=1,discovery_enabled=CASE WHEN ${keep} THEN videos.discovery_enabled ELSE excluded.discovery_enabled END,channel_id=COALESCE(excluded.channel_id,videos.channel_id),views=COALESCE(excluded.views,videos.views),likes=COALESCE(excluded.likes,videos.likes) WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
+            `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo,discovery_enabled,channel_id,views,likes,added_at) SELECT ?,?,?,?,?,?,?,?,?,1,0,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) AND (? OR EXISTS(SELECT 1 FROM videos WHERE id=?)) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=CASE WHEN ${keep} THEN videos.source ELSE excluded.source END,validated_at=excluded.validated_at,active=1,discovery_enabled=CASE WHEN ${keep} THEN videos.discovery_enabled ELSE excluded.discovery_enabled END,channel_id=COALESCE(excluded.channel_id,videos.channel_id),views=COALESCE(excluded.views,videos.views),likes=COALESCE(excluded.likes,videos.likes) WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
           ).bind(
             v.id,
             v.title,
@@ -165,7 +165,7 @@ async function route(req: Request, env: Env) {
             v.likes ?? null,
             Date.now(),
             v.id,
-            Number(env.CATALOGUE_TARGET) || 10000,
+            count < (Number(env.CATALOGUE_TARGET) || 10000) ? 1 : 0,
             v.id,
           ),
         );
@@ -214,7 +214,7 @@ async function route(req: Request, env: Env) {
         .all();
       const count =
         (await env.DB.prepare(
-          "SELECT COUNT(*) count FROM videos",
+          "SELECT COALESCE(MAX(rowid),0) count FROM videos",
         ).first<number>("count")) || 0;
       return json({
         ids: rows.results.map((r) => r.id),
