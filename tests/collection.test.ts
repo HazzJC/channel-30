@@ -90,6 +90,22 @@ describe("work plan", () => {
       priority(few, small, longGaps, 80),
     );
   });
+  it("limits trial sources to one exploration page per run", () => {
+    const trials = Array.from({ length: 5 }, (_, i) =>
+      source(`PLtrial${String(i).padStart(11, "0")}`, {
+        status: "probation",
+        last_visit: NOW - i * DAY,
+      }),
+    );
+    const vetted = source("PLvetted0000000001");
+    const visits = plan([...trials, vetted], new Map(), longGaps, 80, 12, NOW);
+    expect(visits.filter((v) => v.startsWith("PLtrial"))).toEqual([
+      trials[4].id,
+    ]);
+    expect(visits.filter((v) => v === vetted.id)).toHaveLength(
+      RULES.pagesPerSource,
+    );
+  });
   it("gives an unexplored source a fair start against proven ones", () => {
     const proven = source("PLproven0000000001", {
         inspected: 300,

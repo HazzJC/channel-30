@@ -145,9 +145,11 @@ export function plan(
   if (trial) take(trial.id);
   if (!gaps.some((g) => g > 0)) return visits.slice(0, maxPages);
   // 3. Fill the rest greedily by expected gap-filling yield: the best source takes its
-  //    full share of consecutive pages before the next one gets any.
+  //    full share of consecutive pages before the next one gets any. Trial sources only
+  //    ever get the single exploration page above until they earn promotion.
   const meanRate = averageRate(sources);
   const ranked = open
+    .filter((s) => s.status === "active")
     .map((s) => ({
       s,
       p: priority(s, hists.get(s.id), gaps, target, meanRate),
