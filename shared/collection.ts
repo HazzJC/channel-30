@@ -80,8 +80,10 @@ export function queryFor(gaps: number[], rotation: number) {
 }
 
 // Expected gap-filling value of one page from a source: how well its past clips match
-// the missing lengths, times how often its candidates make it in. New sources start
-// from an average prior so they can be explored.
+// the missing lengths, times how often its candidates make it in. A source's length
+// profile is blended with the average in proportion to its clip count, so a handful of
+// clips can't outrank hundreds and brand-new sources start from the average.
+const PRIOR_CLIPS = 20;
 export function priority(
   source: SourceRow,
   hist: number[] | undefined,
@@ -89,10 +91,13 @@ export function priority(
   target: number,
 ) {
   const weights = gaps.map((g) => g / Math.max(1, target));
+  const average = weights.reduce((a, b) => a + b, 0) / BUCKETS;
   const total = hist ? hist.reduce((a, b) => a + b, 0) : 0;
-  const fit = total
+  const observed = total
     ? hist!.reduce((sum, n, i) => sum + (n / total) * weights[i], 0)
-    : weights.reduce((a, b) => a + b, 0) / BUCKETS;
+    : average;
+  const fit =
+    (observed * total + average * PRIOR_CLIPS) / (total + PRIOR_CLIPS);
   const rate = (source.accepted + 1) / (source.inspected + 10);
   return fit * rate;
 }

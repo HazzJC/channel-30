@@ -79,6 +79,17 @@ describe("work plan", () => {
     const visits = plan([shortly, longly], hists, longGaps, 80, 2, NOW);
     expect(visits[0]).toBe(longly.id);
   });
+  it("trusts a long track record over a handful of clips with the same profile", () => {
+    const few = source("PLfew0000000000001"),
+      many = source("PLmany000000000001");
+    const small = Array(BUCKETS).fill(0),
+      large = Array(BUCKETS).fill(0);
+    small[25] = 3;
+    large[25] = 300;
+    expect(priority(many, large, longGaps, 80)).toBeGreaterThan(
+      priority(few, small, longGaps, 80),
+    );
+  });
   it("discounts sources whose candidates rarely make it in", () => {
     const rich = source("PLrich000000000001", {
         inspected: 200,
