@@ -80,15 +80,23 @@ export function queryFor(gaps: number[], rotation: number) {
 }
 
 // Expected gap-filling value of one page from a source: how well its past clips match
-// the missing lengths, times how often its candidates make it in. A source's length
-// profile is blended with the average in proportion to its clip count, so a handful of
-// clips can't outrank hundreds and brand-new sources start from the average.
-const PRIOR_CLIPS = 20;
+// the missing lengths, times how often its candidates make it in. Both are blended with
+// the average across sources in proportion to the evidence, so a handful of clips can't
+// outrank hundreds, and an unexplored source starts as an average one, not a dud.
+const PRIOR_CLIPS = 20,
+  PRIOR_INSPECTED = 20;
+export function averageRate(sources: SourceRow[]) {
+  const inspected = sources.reduce((a, s) => a + s.inspected, 0);
+  return inspected
+    ? sources.reduce((a, s) => a + s.accepted, 0) / inspected
+    : 0.3;
+}
 export function priority(
   source: SourceRow,
   hist: number[] | undefined,
   gaps: number[],
   target: number,
+  meanRate = 0.3,
 ) {
   const weights = gaps.map((g) => g / Math.max(1, target));
   const average = weights.reduce((a, b) => a + b, 0) / BUCKETS;
@@ -98,7 +106,9 @@ export function priority(
     : average;
   const fit =
     (observed * total + average * PRIOR_CLIPS) / (total + PRIOR_CLIPS);
-  const rate = (source.accepted + 1) / (source.inspected + 10);
+  const rate =
+    (source.accepted + meanRate * PRIOR_INSPECTED) /
+    (source.inspected + PRIOR_INSPECTED);
   return fit * rate;
 }
 
@@ -136,8 +146,12 @@ export function plan(
   if (!gaps.some((g) => g > 0)) return visits.slice(0, maxPages);
   // 3. Fill the rest greedily by expected gap-filling yield: the best source takes its
   //    full share of consecutive pages before the next one gets any.
+  const meanRate = averageRate(sources);
   const ranked = open
-    .map((s) => ({ s, p: priority(s, hists.get(s.id), gaps, target) }))
+    .map((s) => ({
+      s,
+      p: priority(s, hists.get(s.id), gaps, target, meanRate),
+    }))
     .sort((a, b) => b.p - a.p);
   for (const { s } of ranked)
     for (let page = 0; page < RULES.pagesPerSource; page++) take(s.id);

@@ -90,6 +90,22 @@ describe("work plan", () => {
       priority(few, small, longGaps, 80),
     );
   });
+  it("gives an unexplored source a fair start against proven ones", () => {
+    const proven = source("PLproven0000000001", {
+        inspected: 300,
+        accepted: 150,
+      }),
+      fresh = source("PLfresh00000000001");
+    const hists = new Map([[proven.id, hist(10)]]);
+    // Proven clips sit at an already-covered length; the fresh source is unknown.
+    const midCovered = deficits(
+      Array.from({ length: BUCKETS }, (_, i) => (i === 9 ? 80 : 40)),
+      80,
+    );
+    expect(plan([proven, fresh], hists, midCovered, 80, 1, NOW)).toEqual([
+      fresh.id,
+    ]);
+  });
   it("discounts sources whose candidates rarely make it in", () => {
     const rich = source("PLrich000000000001", {
         inspected: 200,
