@@ -47,6 +47,28 @@ The daily maintenance job retires, reversibly:
 
 Admin → **Curate the catalogue**: filter by length, source and status, sort by newest, lowest rated or fewest views, preview in the TV, and remove with one click (reason chips) or in bulk. Removal blocks re-ingestion. Automatically retired clips can be restored. Admin → **Sources** shows each source's status, clips, short/long yield, fill rate, average views and rating, with retire/reactivate.
 
+## Vetted additions, 9 October 2026
+
+Found by YouTube playlist searches for regret-style, shitpost, classic, surreal and vine playlists, then measured on the first 50–300 items of each playlist page (share of complete videos of 30 seconds or less, length spread, typical views) before adding. "Short" below is that share.
+
+| Playlist                                                                                                                                                                 | Videos | Short | Added as       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ----- | -------------- |
+| [Instant Regret Clicking This Playlist 2.0](https://www.youtube.com/playlist?list=PLv3TTBr1W_9vPB6WPEnPwOpLYeZQW5tuD) (EpicDonutDude, same curator as the original seed) | 4,681  | 87%   | Seed (trusted) |
+| [Short and sweet meme compilation playlist](https://www.youtube.com/playlist?list=PL776Ott7e45ZvDrMs48pE0-58k2Ryexeq)                                                    | 1,141  | 74%   | Active         |
+| [Funny memes vol. 1 (clean edition)](https://www.youtube.com/playlist?list=PLCazC1h_OKq_pctpdBvUgNnIWISRrE-C2)                                                           | 568    | 59%   | Active         |
+| [Best memes on Earth](https://www.youtube.com/playlist?list=PL1CKJYkUPl8X_frJs6JcDFcRkg1jESd0g)                                                                          | 293    | 73%   | Active         |
+| [under 1 min memes](https://www.youtube.com/playlist?list=PLaCKO8OAWnEttjbBMEz1HapDe1jmocJEX)                                                                            | 285    | 87%   | Active         |
+| [Instant regret clicking this playlist](https://www.youtube.com/playlist?list=PLDKS5v-D5utnp8lqRT2rjWTWAC_jr7-Wi) (Tanner H)                                             | 229    | 95%   | Active         |
+| [Instant regret playlist (clean)](https://www.youtube.com/playlist?list=PLl9hVIbPe5iwA8KfX_zCJUgx5NllQ_w_d)                                                              | 81     | 92%   | Active         |
+| [Memes](https://www.youtube.com/playlist?list=PLD-A85c3FPIM-hqDKnJyAlgp-Gby4OkFL) (seeegle)                                                                              | 78     | 73%   | Active         |
+| [Instant Regret Clicking this playlist (Memes)](https://www.youtube.com/playlist?list=PL4vxyf62gjf65_yWongds4BM7PLiWWxME) (Megatorri)                                    | 32     | 79%   | Active         |
+| [Memes the second one](https://www.youtube.com/playlist?list=PLM9C3y2eZjmu1wL8nCpzM7Ij91uaWBnuA)                                                                         | 51     | 72%   | Active         |
+| [The Memes Of 2010s](https://www.youtube.com/playlist?list=PLYwq8WOe86_xGmR7FrcJq8Sb7VW8K3Tt2)                                                                           | 162    | 44%   | Active         |
+| [NOSTALGIA Classic Videos-Memes 2005-NOW](https://www.youtube.com/playlist?list=PLIe1AMb9rGpDpGRXYnTyleUreMnQKsl3r)                                                      | 4,833  | 12%   | Trial          |
+| [Classic Meme Playlist](https://www.youtube.com/playlist?list=PLHZSz_BORVOyimb9h8ppmrHHoGVrwaXuI)                                                                        | 48     | 26%   | Trial          |
+
+Active non-seed sources still pass the popularity floor. Considered and skipped: "Shitpost Status" (every video has the same title), meme-template lists (raw clips for editing), cursed and uncanny lists (horror tone, mostly long), and vine-creator lists that are mostly long compilations. Retired by hand the same day: "Wubbzy perfectly cut screams" (long fan compilations of a preschool show) and "Haiku in many languages" (literal poetry readings).
+
 ## Earlier source audits
 
 ### Requested channel audit, 7 October 2026
