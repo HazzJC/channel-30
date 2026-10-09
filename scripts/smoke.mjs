@@ -238,6 +238,79 @@ try {
     true,
     "A delayed legacy import must not erase confirmed community playlist membership.",
   );
+  // Gap-targeted collection: plan, trial sources, popularity gate, promotion, curation.
+  const work = await signed("/api/collector/plan", { maxPages: 12 });
+  assert.equal(work.deficits.length, 30);
+  assert.ok(work.visits.length > 0 && work.visits.length <= 12);
+  assert.ok(
+    work.query,
+    "A short catalogue must aim a playlist search at its gaps.",
+  );
+  const trial = "PLsmoke" + randomUUID().replaceAll("-", "").slice(0, 12);
+  const discovered = await signed("/api/collector/progress", {
+    discovered: [{ id: trial, title: "Smoke trial playlist" }],
+  });
+  assert.equal(discovered.added, 1);
+  const trialClip = (id, views) => ({
+    ...item,
+    id,
+    snippet: {
+      ...item.snippet,
+      title: "Trial clip",
+      channelId: "UC" + "s".repeat(22),
+    },
+    contentDetails: { duration: "PT27S" },
+    statistics: { viewCount: String(views), likeCount: String(views / 20) },
+  });
+  const popular = "trial" + randomUUID().replaceAll("-", "").slice(0, 6),
+    obscure = "trial" + randomUUID().replaceAll("-", "").slice(0, 6);
+  const gated = await signed("/api/collector/import", {
+    batchId: randomUUID(),
+    source: "playlist:haiku-v1:" + trial,
+    items: [trialClip(popular, 250000), trialClip(obscure, 12)],
+  });
+  assert.equal(gated.accepted, 1);
+  assert.equal(
+    gated.rejected,
+    1,
+    "Trial sources must pass the popularity floor.",
+  );
+  const inPool = async (id) =>
+    (
+      await api("/api/catalogue?kind=exact&min=27&max=27&limit=100")
+    ).videos.some((v) => v.id === id);
+  assert.equal(await inPool(popular), true);
+  assert.equal(await inPool(obscure), false);
+  const promoted = await signed("/api/collector/progress", {
+    source: trial,
+    inspected: 60,
+    eligible: 20,
+    accepted: 20,
+    exhausted: false,
+  });
+  assert.equal(promoted.status, "active");
+  const dashboard = await api("/api/admin");
+  assert.equal(dashboard.coverage.length, 30);
+  assert.ok(dashboard.target >= 1);
+  assert.equal(dashboard.sources.find((s) => s.id === trial)?.status, "active");
+  const browsed = await api(`/api/admin/videos?source=${trial}`);
+  assert.deepEqual(
+    browsed.videos.map((v) => v.id),
+    [popular],
+  );
+  await api("/api/admin/source", { id: trial, action: "retire" });
+  assert.equal(
+    await inPool(popular),
+    false,
+    "Retiring a source retires its clips.",
+  );
+  await api("/api/admin/source", { id: trial, action: "activate" });
+  assert.equal(await inPool(popular), true, "Reactivation restores them.");
+  await api("/api/admin/block", {
+    videoIds: [popular, obscure],
+    reason: "Smoke bulk removal",
+  });
+  assert.equal(await inPool(popular), false);
   await api("/api/admin/block", {
     videoId: item.id,
     reason: "Remove synthetic test metadata",
@@ -321,7 +394,7 @@ try {
     ) < 0.00001,
   );
   console.log(
-    "PASS: two-client tournament, 16-player private disjoint hands, readiness, anonymous ballots, champion persistence, replaceable public ratings, signed automatic imports, deduplication, blocked re-ingestion, and collector authentication.",
+    "PASS: two-client tournament, 16-player private disjoint hands, readiness, anonymous ballots, champion persistence, replaceable public ratings, signed automatic imports, deduplication, blocked re-ingestion, gap-targeted plans, trial-source popularity gating and promotion, source retirement and reactivation, admin browsing and bulk removal, and collector authentication.",
   );
 } finally {
   clients.forEach((c) => c.ws.close());

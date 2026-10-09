@@ -82,7 +82,7 @@ export async function upsert(env: Env, v: Video) {
   if (exists) return false;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo) SELECT ?,?,?,?,?,?,?,?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=excluded.source,validated_at=excluded.validated_at,active=1,discovery_enabled=1 WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
+      `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo,channel_id,views,likes,added_at) SELECT ?,?,?,?,?,?,?,?,?,1,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=excluded.source,validated_at=excluded.validated_at,active=1,discovery_enabled=CASE WHEN videos.retired_reason IS NOT NULL THEN videos.discovery_enabled ELSE 1 END,channel_id=COALESCE(excluded.channel_id,videos.channel_id),views=COALESCE(excluded.views,videos.views),likes=COALESCE(excluded.likes,videos.likes) WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
     ).bind(
       v.id,
       v.title,
@@ -94,6 +94,10 @@ export async function upsert(env: Env, v: Video) {
       v.source,
       v.validatedAt,
       v.demo ? 1 : 0,
+      v.channelId ?? null,
+      v.views ?? null,
+      v.likes ?? null,
+      Date.now(),
       v.id,
     ),
     env.DB.prepare(
@@ -125,9 +129,9 @@ export async function submit(env: Env, id: string) {
   url.search = new URLSearchParams({
     id,
     key: env.YOUTUBE_API_KEY,
-    part: "snippet,contentDetails,status,liveStreamingDetails",
+    part: "snippet,contentDetails,status,liveStreamingDetails,statistics",
     fields:
-      "items(id,snippet(title,channelTitle,defaultAudioLanguage,defaultLanguage,liveBroadcastContent),contentDetails(duration,contentRating),status(privacyStatus,embeddable,madeForKids),liveStreamingDetails)",
+      "items(id,snippet(title,channelId,channelTitle,defaultAudioLanguage,defaultLanguage,liveBroadcastContent),contentDetails(duration,contentRating),status(privacyStatus,embeddable,madeForKids),liveStreamingDetails,statistics(viewCount,likeCount))",
   }).toString();
   const r = await fetch(url);
   if (!r.ok)

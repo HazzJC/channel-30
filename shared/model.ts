@@ -14,6 +14,9 @@ export type Video = {
   source: string;
   validatedAt: number;
   demo?: boolean;
+  channelId?: string;
+  views?: number;
+  likes?: number;
   average?: number;
   count?: number;
   score?: number;
@@ -226,7 +229,22 @@ export function fromYouTube(
     return null;
   const duration = parseDuration(item.contentDetails?.duration || "");
   if (!Number.isFinite(duration) || duration < 1 || duration > 30) return null;
+  // YouTube sends counts as strings and omits hidden ones.
+  const count = (value: unknown) => {
+    const n = Number(value);
+    return value === undefined || value === null || !Number.isFinite(n)
+      ? undefined
+      : Math.max(0, Math.round(n));
+  };
+  const channelId = String(item.snippet?.channelId || "");
   return {
+    ...(/^UC[\w-]{22}$/.test(channelId) ? { channelId } : {}),
+    ...(count(item.statistics?.viewCount) !== undefined
+      ? { views: count(item.statistics?.viewCount) }
+      : {}),
+    ...(count(item.statistics?.likeCount) !== undefined
+      ? { likes: count(item.statistics?.likeCount) }
+      : {}),
     id: item.id,
     title: String(item.snippet?.title || "Untitled video").slice(0, 200),
     creator: String(item.snippet?.channelTitle || "Unknown creator").slice(

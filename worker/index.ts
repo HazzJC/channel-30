@@ -14,7 +14,24 @@ import {
   verify,
 } from "./auth";
 import { decode, invalidate, pool, seedDemo, submit } from "./catalogue";
-import { discoveryEnabled } from "../shared/discovery";
+import { discoveryEnabled, sourceId, validSourceId } from "../shared/discovery";
+import { passesQuality } from "../shared/collection";
+import {
+  addSources,
+  adminSources,
+  adminVideos,
+  coverage,
+  coverageTarget,
+  curate,
+  quality,
+  reactivate,
+  recordProgress,
+  restoreVideo,
+  retire,
+  sourceRow,
+  weeklyGrowth,
+  workPlan,
+} from "./sources";
 import { HttpError, json, type Env } from "./env";
 export { WatchRoom, RateLimiter } from "./room";
 async function readBody(req: Request, max = 32768) {
@@ -93,12 +110,21 @@ async function route(req: Request, env: Env) {
           "SELECT COUNT(*) count FROM videos",
         ).first<number>("count")) || 0;
       const statements: D1PreparedStatement[] = [];
-      let accepted = 0;
+      const source = String(data.source || "automatic").slice(0, 100),
+        registered = sourceId(source);
+      let entry = registered ? await sourceRow(env, registered) : null;
+      // A playlist the registry hasn't seen yet joins on probation, within the trial cap.
+      if (registered && !entry) {
+        await addSources(env, [{ id: registered }], "search");
+        entry = await sourceRow(env, registered);
+      }
+      // Trusted seeds keep technical checks only; every other source must pass the
+      // popularity floor calibrated from seed clips.
+      const gate = entry && entry.origin !== "seed" ? await quality(env) : null;
+      let accepted = 0,
+        rejected = 0;
       for (const item of data.items) {
-        const v = fromYouTube(
-          item,
-          String(data.source || "automatic").slice(0, 100),
-        );
+        const v = fromYouTube(item, source);
         const id = item?.id;
         if (typeof id !== "string" || !/^[\w-]{11}$/.test(id))
           throw new HttpError("Invalid video ID.");
@@ -110,11 +136,19 @@ async function route(req: Request, env: Env) {
           );
           continue;
         }
-        const discoverable = discoveryEnabled(v.source) ? 1 : 0;
+        if (gate && !passesQuality(v.views, v.likes, gate)) {
+          rejected++;
+          continue;
+        }
+        const discoverable = discoveryEnabled(v.source, entry?.status) ? 1 : 0;
         // Refresh existing records even at the expansion target; guest submissions remain available.
+        // Provenance sticks: a refresh, a guest link, an admin/automatic retirement or an
+        // already-discoverable playlist membership is never overwritten by a later import.
+        const keep =
+          "excluded.source='refresh' OR videos.source='guest' OR videos.retired_reason IS NOT NULL OR (videos.source LIKE 'playlist:haiku-v1:%' AND videos.discovery_enabled=1)";
         statements.push(
           env.DB.prepare(
-            `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo,discovery_enabled) SELECT ?,?,?,?,?,?,?,?,?,1,0,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) AND ((SELECT COUNT(*) FROM videos)<? OR EXISTS(SELECT 1 FROM videos WHERE id=?)) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=CASE WHEN excluded.source='refresh' OR videos.source='guest' OR (videos.source LIKE 'playlist:haiku-v1:%' AND excluded.source NOT LIKE 'playlist:haiku-v1:%') THEN videos.source ELSE excluded.source END,validated_at=excluded.validated_at,active=1,discovery_enabled=CASE WHEN excluded.source='refresh' OR videos.source='guest' OR (videos.source LIKE 'playlist:haiku-v1:%' AND excluded.source NOT LIKE 'playlist:haiku-v1:%') THEN videos.discovery_enabled ELSE excluded.discovery_enabled END WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
+            `INSERT INTO videos(id,title,creator,thumbnail,duration,bucket,language,source,validated_at,active,demo,discovery_enabled,channel_id,views,likes,added_at) SELECT ?,?,?,?,?,?,?,?,?,1,0,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=?) AND ((SELECT COUNT(*) FROM videos)<? OR EXISTS(SELECT 1 FROM videos WHERE id=?)) ON CONFLICT(id) DO UPDATE SET title=excluded.title,creator=excluded.creator,thumbnail=excluded.thumbnail,duration=excluded.duration,bucket=excluded.bucket,language=excluded.language,source=CASE WHEN ${keep} THEN videos.source ELSE excluded.source END,validated_at=excluded.validated_at,active=1,discovery_enabled=CASE WHEN ${keep} THEN videos.discovery_enabled ELSE excluded.discovery_enabled END,channel_id=COALESCE(excluded.channel_id,videos.channel_id),views=COALESCE(excluded.views,videos.views),likes=COALESCE(excluded.likes,videos.likes) WHERE NOT EXISTS(SELECT 1 FROM blocked_videos WHERE id=excluded.id)`,
           ).bind(
             v.id,
             v.title,
@@ -126,6 +160,10 @@ async function route(req: Request, env: Env) {
             v.source,
             v.validatedAt,
             discoverable,
+            v.channelId ?? null,
+            v.views ?? null,
+            v.likes ?? null,
+            Date.now(),
             v.id,
             Number(env.CATALOGUE_TARGET) || 10000,
             v.id,
@@ -156,12 +194,18 @@ async function route(req: Request, env: Env) {
         accepted: results
           .slice(0, recordCount)
           .reduce((sum, result) => sum + (result.meta.changes || 0), 0),
+        rejected,
         expansionPaused: count >= Number(env.CATALOGUE_TARGET),
       });
     }
+    if (path === "/api/collector/plan")
+      return json(await workPlan(env, Number(data.maxPages) || 12));
+    if (path === "/api/collector/progress")
+      return json(await recordProgress(env, data));
     if (path === "/api/collector/refresh") {
+      // Clips without popularity stats are refreshed first, which backfills them.
       const rows = await env.DB.prepare(
-        "SELECT id FROM videos WHERE demo=0 AND validated_at<? ORDER BY validated_at LIMIT ?",
+        "SELECT id FROM videos WHERE demo=0 AND (validated_at<? OR (active=1 AND views IS NULL)) ORDER BY views IS NOT NULL, validated_at LIMIT ?",
       )
         .bind(
           Date.now() - 21 * 86400000,
@@ -198,58 +242,80 @@ async function route(req: Request, env: Env) {
   if (path.startsWith("/api/admin")) {
     await admin(req, env);
     if (path === "/api/admin" && req.method === "GET") {
-      const [reports, health, counts, results, lastSuccess] = await Promise.all(
-        [
+      const [reports, health, counts, results, lastSuccess, sources, growth] =
+        await Promise.all([
           env.DB.prepare(
             "SELECT * FROM reports WHERE resolved=0 ORDER BY at DESC LIMIT 100",
           ).all(),
           env.DB.prepare(
             "SELECT value FROM collector_state WHERE key='health'",
           ).first<string>("value"),
-          env.DB.prepare(
-            "SELECT bucket,COUNT(*) count FROM videos WHERE active=1 AND discovery_enabled=1 AND validated_at>? GROUP BY bucket",
-          )
-            .bind(Date.now() - 30 * 86400000)
-            .all(),
+          coverage(env),
           env.DB.prepare(
             "SELECT id,at FROM room_results ORDER BY at DESC LIMIT 20",
           ).all(),
           env.DB.prepare(
             "SELECT value FROM collector_state WHERE key='last_success'",
           ).first<string>("value"),
-        ],
-      );
+          adminSources(env),
+          weeklyGrowth(env),
+        ]);
       return json({
         reports: reports.results,
         health: health ? JSON.parse(health) : null,
         lastSuccess: lastSuccess ? JSON.parse(lastSuccess) : null,
-        coverage: counts.results,
+        coverage: counts.map((count, i) => ({
+          bucket: i + 1,
+          count,
+          added: growth[i],
+        })),
+        target: coverageTarget(env),
+        quality: await quality(env),
+        sources,
         rooms: results.results,
       });
     }
+    if (path === "/api/admin/videos" && req.method === "GET")
+      return json(await adminVideos(env, u.searchParams));
     const { data } = await readBody(req);
     if (path === "/api/admin/block") {
-      if (!/^[\w-]{11}$/.test(data.videoId))
+      // One clip or a bulk selection of up to 50.
+      const ids: unknown[] = Array.isArray(data.videoIds)
+        ? data.videoIds.slice(0, 50)
+        : [data.videoId];
+      if (!ids.length || ids.some((id) => !/^[\w-]{11}$/.test(String(id))))
         throw new HttpError("Invalid video ID.");
+      const reason = String(data.reason || "Removed").slice(0, 300);
       await env.DB.batch([
-        env.DB.prepare(
-          "INSERT OR REPLACE INTO blocked_videos VALUES(?,?,?)",
-        ).bind(
-          data.videoId,
-          String(data.reason || "Removed").slice(0, 300),
-          Date.now(),
-        ),
-        env.DB.prepare("UPDATE videos SET active=0 WHERE id=?").bind(
-          data.videoId,
-        ),
-        env.DB.prepare("UPDATE reports SET resolved=1 WHERE video_id=?").bind(
-          data.videoId,
-        ),
+        ...ids.flatMap((id) => [
+          env.DB.prepare(
+            "INSERT OR REPLACE INTO blocked_videos VALUES(?,?,?)",
+          ).bind(id, reason, Date.now()),
+          env.DB.prepare("UPDATE videos SET active=0 WHERE id=?").bind(id),
+          env.DB.prepare("UPDATE reports SET resolved=1 WHERE video_id=?").bind(
+            id,
+          ),
+        ]),
         env.DB.prepare(
           "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
         ),
       ]);
       invalidate();
+      return json({ ok: true, removed: ids.length });
+    }
+    if (path === "/api/admin/source") {
+      const id = String(data.id || "");
+      if (!validSourceId(id) || !(await sourceRow(env, id)))
+        throw new HttpError("Unknown source.");
+      if (data.action === "retire") await retire(env, id, "admin");
+      else if (data.action === "activate") await reactivate(env, id);
+      else throw new HttpError("Choose retire or activate.");
+      return json({ ok: true });
+    }
+    if (path === "/api/admin/restore") {
+      if (!/^[\w-]{11}$/.test(data.videoId))
+        throw new HttpError("Invalid video ID.");
+      await restoreVideo(env, data.videoId);
       return json({ ok: true });
     }
     if (path === "/api/admin/resolve") {
@@ -482,6 +548,8 @@ export default {
         "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
       ),
     ]);
+    invalidate();
+    await curate(env);
     invalidate();
   },
 };

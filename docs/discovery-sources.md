@@ -1,25 +1,74 @@
 # Discovery sources
 
-The four successful community meme playlists remain primary sources. Four pages per normal run visit those playlists; the fifth page rotates through supplemental and related playlists. This uses the existing five-page budget, five-record import batches and daily quota counters. The last thirty-clip review batch is preserved.
+Since 9 October 2026, discovery sources are **data in the Worker's D1 `sources` table**, not a hardcoded list. The collector asks the Worker what to read each run, and sources are found, scored, promoted and retired automatically. The Admin screen can retire or reactivate any source and remove individual clips.
 
-## Requested channel audit — 7 October 2026
+## Goal
 
-The official YouTube API checked the latest fifty public uploads from each channel. These counts apply to this sample, not the whole channel. Automatic eligibility checks cover complete reported duration of 1–30 seconds, embedding/public status and known live, age and kids restrictions. Ratings still establish funniness.
+**80 clips at every length from 1s to 30s** in the default English/unknown pool, enough for an 8-player exact-length game. The target is the `COVERAGE_TARGET` Worker variable. On 9 October 2026 the pool held 909 clips: 1, 3, 9 and 19 at 1–4s, and 10–17 at each of 24–29s, about 1,540 short of target.
 
-| Channel                                                         | Eligible / checked | Scheduled uploads source   |
+## How a run decides what to read
+
+`POST /api/collector/plan` (logic in `shared/collection.ts`) returns:
+
+1. **Deficits:** per length, `max(0, target − clips)`.
+2. **Visits**, in order:
+   - every seed source not read in 24 hours gets a page, so trusted sources keep refreshing;
+   - one page for the probation source waiting longest;
+   - the rest by **expected gap-filling yield**: how well a source's past clips match the missing lengths, times its acceptance rate. The best source takes up to 3 consecutive pages before the next one gets any.
+     Finished playlists are skipped for 7 days and then re-read from page 1, which also picks up a creator's new uploads.
+3. **A playlist search query** aimed at the band furthest behind: short (1–4s), mid (5–15s) or long (16–30s).
+
+Once every length is covered, runs only do upkeep: seed visits and one trial page.
+
+## Sources
+
+| Origin  | How it joins                                                                                    | Quality gate          |
+| ------- | ----------------------------------------------------------------------------------------------- | --------------------- |
+| seed    | Migration 0004: the four community playlists, four approved creators, earlier related playlists | Technical checks only |
+| search  | A playlist found by the run's targeted search                                                   | Popularity floor      |
+| creator | The uploads playlist of a channel with 2+ curated clips                                         | Popularity floor      |
+
+New search and creator sources start **on probation** (at most 40 at once). After each page:
+
+- **Promoted** to active after 50+ candidates with at least 15% accepted.
+- **Retired** (`low-yield`) after three or more pages under 5% accepted. Seeds are never auto-retired for low yield.
+- **Retired** (`unavailable`) if the playlist disappears.
+
+The **popularity floor** is recalibrated daily to the 10th percentile of views and like ratio among seed clips (bounded to 1,000–100,000 views and 0.2–3% likes; 5,000 views and 0.5% until 100 seed clips have stats). Hidden like counts don't count against a clip.
+
+## Ratings feedback
+
+The daily maintenance job retires, reversibly:
+
+- clips with 8+ ratings across 3+ sessions and a ranking score `(sum + 30) / (count + 10)` of 2.4 or less (`low-rated`);
+- sources whose clips average 2.3 or less over 30+ ratings.
+
+## Curation
+
+Admin → **Curate the catalogue**: filter by length, source and status, sort by newest, lowest rated or fewest views, preview in the TV, and remove with one click (reason chips) or in bulk. Removal blocks re-ingestion. Automatically retired clips can be restored. Admin → **Sources** shows each source's status, clips, short/long yield, fill rate, average views and rating, with retire/reactivate.
+
+## Earlier source audits
+
+### Requested channel audit, 7 October 2026
+
+The official YouTube API checked the latest fifty public uploads from each channel. These counts apply to that sample, not the whole channel. All four are seeds.
+
+| Channel                                                         | Eligible / checked | Uploads source             |
 | --------------------------------------------------------------- | ------------------ | -------------------------- |
 | [Gianni Matragrano](https://www.youtube.com/@giannimatragrano)  | 35 / 50            | `UUjWsE9cjRu5gImk99yFhwVg` |
 | [Luke Correia](https://www.youtube.com/@lukecorreia)            | 43 / 50            | `UU4mvIQntW-fX27Ez-U-KDHw` |
 | [ProZD](https://www.youtube.com/@prozd)                         | 9 / 50             | `UU6MFZAOHXlKK1FI7V0XQVeA` |
 | [Man Carrying Thing](https://www.youtube.com/@mancarryingthing) | 0 / 50             | `UUPdaxSov0mgwh77JvjQO2jQ` |
 
-Man Carrying Thing remains a bounded supplemental source: saved pagination can explore older uploads, but longer videos are never cut into excerpts. Only these four approved upload playlists are accepted by the backend; unrelated upload channels remain excluded. `configureSupplementarySources` installs them without resetting primary source progress, credentials, triggers or quota counters. It was run successfully on the live Apps Script collector.
+Longer videos are never cut into excerpts.
 
-## Reddit references
+### Reddit references
 
-- [YouTube Haiku](https://www.reddit.com/r/youtubehaiku/) provides the short, low-context comedy reference and includes YouTube link posts.
-- [Play It Again Sam](https://www.reddit.com/r/PlayItAgainSam/), [Unexpected](https://www.reddit.com/r/Unexpected/) and [Perfectly Cut Screams](https://www.reddit.com/r/perfectlycutscreams/) provide additional style references. The sampled public feed pages did not expose direct YouTube links; this is not a claim about every post.
+- [YouTube Haiku](https://www.reddit.com/r/youtubehaiku/) provides the short, low-context comedy reference.
+- [Play It Again Sam](https://www.reddit.com/r/PlayItAgainSam/), [Unexpected](https://www.reddit.com/r/Unexpected/) and [Perfectly Cut Screams](https://www.reddit.com/r/perfectlycutscreams/) inform the targeted search queries.
 
-The app currently plays YouTube videos. It does not scrape native Reddit video files or add a new player/provider dependency. Related YouTube playlist queries now also cover Perfectly Cut Screams, Play It Again Sam and unexpected short memes. All discovered candidates still pass provider metadata checks; neither a subreddit description nor a playlist title guarantees duration, language or quality.
+The app plays YouTube videos only. It does not scrape Reddit or add another provider. Neither a subreddit, a playlist title nor popularity guarantees duration, language or quality; ratings and curation do the rest.
 
-Provider metadata is refreshed through the existing collector. The 21-day refresh target, 30-day stale exclusion, 10,000-record expansion cap, runtime deadline and free-tier billing protections remain unchanged.
+## Limits
+
+1–2s clips are rare on YouTube (the 1s length only takes 1.0–1.49s clips), so those lengths may stay below target. The Admin chart marks lengths with no new clips in a week rather than lowering the quality gates. The 21-day refresh target, 30-day stale exclusion, 10,000-record expansion cap, runtime deadline and free-tier billing protections are unchanged.

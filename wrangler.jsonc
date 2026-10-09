@@ -27,6 +27,7 @@
     "ALLOWED_ORIGINS": "https://channel-30.pages.dev",
     "DEV_DEMO": "false",
     "CATALOGUE_TARGET": "10000",
+    "COVERAGE_TARGET": "80",
     "ACCESS_TEAM_DOMAIN": "noisy-silence-cf98.cloudflareaccess.com",
     "ACCESS_AUD": "09856e7ea46caabe172caf408d3e6cac521926ac6289e1cd07b578aa5bfc3548",
   },

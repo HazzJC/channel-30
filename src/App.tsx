@@ -7,7 +7,6 @@ import {
   Users,
   X,
   Info,
-  ShieldCheck,
   ListVideo,
 } from "lucide-react";
 import { ClashHome, Discover, Leaderboard } from "./Catalogue";
@@ -15,7 +14,8 @@ import { RoomSetup } from "./Setup";
 import { Room } from "./Room";
 import { Review } from "./Review";
 import { About } from "./About";
-import { API, authed, navigate, request } from "./api";
+import { Admin } from "./Admin";
+import { authed, navigate, request } from "./api";
 import { Logo, LogoIntro } from "./Brand";
 // "tournament" was the old home of the knockout; keep old links working.
 const currentRoute = () => {
@@ -286,175 +286,5 @@ export default function App() {
         </div>
       ) : null}
     </div>
-  );
-}
-function Admin() {
-  const [data, setData] = useState<any>(),
-    [error, setError] = useState("");
-  async function load() {
-    try {
-      setData(await request("/api/admin"));
-      setError("");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  useEffect(() => {
-    void load();
-  }, []);
-  return (
-    <>
-      <section className="page-heading">
-        <div>
-          <span className="sticker-tag teal">
-            <ShieldCheck size={15} /> COLLECTION & MODERATION
-          </span>
-          <h1>Behind the scenes.</h1>
-          <p>Automatic acceptance. Visible health. Reactive moderation.</p>
-        </div>
-      </section>
-      {error ? (
-        <div className="error" role="alert">
-          <p>{error}</p>
-          <a
-            className="button outline small"
-            href={`${API}/api/admin`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Sign in to administration
-          </a>{" "}
-          <button className="button outline small" onClick={load}>
-            Refresh health
-          </button>
-        </div>
-      ) : null}
-      {data ? (
-        <>
-          <div className="admin-health">
-            <h2>Collector health</h2>
-            {data.health ? (
-              <>
-                <strong>
-                  {data.health.ok
-                    ? "Last run succeeded"
-                    : "Last run needs attention"}
-                </strong>
-                <p>{new Date(data.health.at).toLocaleString()}</p>
-                <p>
-                  Discovery:{" "}
-                  {data.health.profile === "haiku-v1"
-                    ? "Community meme playlists & internet oddities"
-                    : "Legacy collection"}{" "}
-                  · {data.health.searches || 0} searches ·{" "}
-                  {data.health.playlistPages || 0} playlist pages
-                </p>
-                {data.health.profile === "haiku-v1" ? (
-                  <p>
-                    {data.health.filtered || 0} ineligible records skipped
-                    before import.
-                    {data.health.unavailablePlaylists?.length
-                      ? ` ${data.health.unavailablePlaylists.length} source playlists unavailable.`
-                      : ""}
-                    {data.health.searchError
-                      ? ` Related-playlist search needs attention: ${data.health.searchError}`
-                      : ""}
-                  </p>
-                ) : null}
-                {data.health.searchBudgetReached ? (
-                  <p>
-                    Search budget reached. Refreshes and playlist discovery
-                    continue within their own limits.
-                  </p>
-                ) : null}
-                <p>
-                  Last successful collection:{" "}
-                  {data.lastSuccess
-                    ? new Date(data.lastSuccess.at).toLocaleString()
-                    : "None recorded"}
-                </p>
-                <p>
-                  Daily collector budget: {data.health.dailySearches || 0}/20
-                  searches · {data.health.dailyReads || 0}/2,000 general reads
-                </p>
-                <div className="health-stats">
-                  <span>
-                    <b>{data.health.inspected || 0}</b> inspected
-                  </span>
-                  <span>
-                    <b>{data.health.accepted || 0}</b> accepted / refreshed
-                  </span>
-                  <span>
-                    <b>{data.health.refreshed || 0}</b> scheduled refreshes
-                  </span>
-                  <span>
-                    <b>{Math.round((data.health.elapsedMs || 0) / 1000)}s</b>{" "}
-                    runtime
-                  </span>
-                </div>
-                {data.health.error ? (
-                  <p className="error">{data.health.error}</p>
-                ) : null}
-              </>
-            ) : (
-              <p>
-                No collector run yet. Install the Apps Script collector and run
-                it once.
-              </p>
-            )}
-            <button className="button outline small" onClick={load}>
-              Refresh health
-            </button>
-          </div>
-          <div className="coverage">
-            <h2>Catalogue coverage</h2>
-            {Array.from({ length: 30 }, (_, i) => (
-              <div key={i}>
-                <b>{i + 1}s</b>
-                <span>
-                  {data.coverage.find((c: any) => c.bucket === i + 1)?.count ||
-                    0}{" "}
-                  videos
-                </span>
-              </div>
-            ))}
-          </div>
-          <section className="reports">
-            <h2>Open reports</h2>
-            {!data.reports.length ? (
-              <p>No open reports.</p>
-            ) : (
-              data.reports.map((r: any) => (
-                <div key={r.id}>
-                  <strong>{r.video_id}</strong>
-                  <p>{r.reason}</p>
-                  <button
-                    className="button small"
-                    onClick={async () => {
-                      await request("/api/admin/block", {
-                        videoId: r.video_id,
-                        reason: r.reason,
-                      });
-                      await load();
-                    }}
-                  >
-                    Remove & block video
-                  </button>
-                  <button
-                    className="text-button"
-                    onClick={async () => {
-                      await request("/api/admin/resolve", { id: r.id });
-                      await load();
-                    }}
-                  >
-                    Dismiss report
-                  </button>
-                </div>
-              ))
-            )}
-          </section>
-        </>
-      ) : null}
-    </>
   );
 }

@@ -14,7 +14,12 @@ function harness() {
     locked = false,
     releases = 0,
     searches = 0,
-    reads = 0;
+    reads = 0,
+    plan: any = {
+      visits: ["PLdefault0000000001"],
+      query: "youtube haiku",
+      missing: 10,
+    };
   const p = {
     getProperty: (k: string) => properties.get(k) || null,
     setProperty: (k: string, v: string) => {
@@ -72,7 +77,13 @@ function harness() {
           ? { ids: [], expansionPaused }
           : path.endsWith("/import")
             ? { accepted: data.items.length }
-            : { ok: true };
+            : path.endsWith("/plan")
+              ? plan
+              : path.endsWith("/progress")
+                ? data.discovered
+                  ? { added: data.discovered.length }
+                  : { status: "active" }
+                : { ok: true };
         return {
           getResponseCode: () => 200,
           getContentText: () => JSON.stringify(response),
@@ -145,31 +156,99 @@ function harness() {
     setLocked: () => {
       locked = true;
     },
+    setPlan: (next: any) => {
+      plan = next;
+    },
     metrics: () => ({ searches, reads, releases }),
   };
 }
 
 describe("external collector budgets and checkpoints", () => {
-  it("configures the four requested channels without replacing successful primary sources or spending quota", () => {
+  it("follows the Worker's plan in order and reports each page after its imports", () => {
     const h = harness();
-    h.context.configureCommunityDiscovery();
-    const primary = h.properties.get("PLAYLIST_IDS");
-    h.properties.set("page:" + h.context.C30.playlists[0], "saved-progress");
-    h.properties.set(
-      "RELATED_PLAYLIST_IDS",
-      JSON.stringify(["PLrelated0123456789"]),
+    h.setPlan({
+      visits: [
+        "PLfirst000000000001",
+        "PLsecond00000000001",
+        "PLfirst000000000001",
+      ],
+      query: null,
+      missing: 40,
+    });
+    const visited: string[] = [];
+    h.context.YouTube.PlaylistItems.list = (_: string, params: any) => {
+      visited.push(params.playlistId + "@" + (params.pageToken || "start"));
+      return {
+        nextPageToken: params.playlistId + "-next",
+        items: [
+          {
+            contentDetails: {
+              videoId: "v" + visited.length.toString().padStart(10, "0"),
+            },
+          },
+        ],
+      };
+    };
+    const stats = h.context.collectVideos();
+    expect(stats.ok).toBe(true);
+    expect(stats.missing).toBe(40);
+    expect(visited).toEqual([
+      "PLfirst000000000001@start",
+      "PLsecond00000000001@start",
+      "PLfirst000000000001@PLfirst000000000001-next",
+    ]);
+    const paths = h.posts.map((p) => p.path);
+    // Each page: import, then progress; never progress before its import.
+    expect(paths.indexOf("/api/collector/progress")).toBeGreaterThan(
+      paths.indexOf("/api/collector/import"),
     );
-    h.context.configureSupplementarySources();
-    h.context.configureSupplementarySources();
-    const extras = JSON.parse(h.properties.get("RELATED_PLAYLIST_IDS")!);
-    expect(extras).toHaveLength(5);
-    expect(new Set(extras).size).toBe(5);
-    expect(h.properties.get("PLAYLIST_IDS")).toBe(primary);
-    expect(h.properties.get("page:" + h.context.C30.playlists[0])).toBe(
-      "saved-progress",
+    const progress = h.posts.filter((p) => p.path.endsWith("/progress"));
+    expect(progress.map((p) => p.data.source)).toEqual([
+      "PLfirst000000000001",
+      "PLsecond00000000001",
+      "PLfirst000000000001",
+    ]);
+    expect(progress[0].data).toMatchObject({
+      inspected: 1,
+      eligible: 1,
+      accepted: 1,
+      exhausted: false,
+    });
+  });
+  it("requests popularity and channel in the same single videos call", () => {
+    const h = harness();
+    const calls: any[] = [];
+    const list = h.context.YouTube.Videos.list;
+    h.context.YouTube.Videos.list = (part: string, params: any) => {
+      calls.push({ part, fields: params.fields });
+      return list(part, params);
+    };
+    h.context.collectVideos();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].part).toContain("statistics");
+    expect(calls[0].fields).toContain("statistics(viewCount,likeCount)");
+    expect(calls[0].fields).toContain("channelId");
+  });
+  it("reads no more pages than the plan allows and passes the run's page limit", () => {
+    const h = harness();
+    h.setPlan({
+      visits: Array.from(
+        { length: 12 },
+        (_, i) => `PLsource${String(i).padStart(11, "0")}`,
+      ),
+      query: null,
+      missing: 900,
+    });
+    const stats = h.context.collectVideos();
+    expect(stats.playlistPages).toBe(12);
+    expect(h.posts.find((p) => p.path.endsWith("/plan"))?.data.maxPages).toBe(
+      h.context.C30.pagesPerRun,
     );
-    expect(h.metrics().searches).toBe(0);
-    expect(h.metrics().reads).toBe(0);
+    h.posts.length = 0;
+    h.context.collectForGaps();
+    expect(h.posts.find((p) => p.path.endsWith("/plan"))?.data.maxPages).toBe(
+      h.context.C30.gapPages,
+    );
   });
   it("caps a manual review at 30 new eligible clips and preserves a partially consumed page", () => {
     const h = harness();
@@ -193,15 +272,10 @@ describe("external collector budgets and checkpoints", () => {
         status: { privacyStatus: "public", embeddable: true },
       })),
     });
-    h.properties.set(
-      "budget:search",
-      JSON.stringify({ day: new Date().toISOString().slice(0, 10), count: 20 }),
-    );
     const result = h.context.collectReviewVideos();
     expect(result.ok).toBe(true);
     expect(result.accepted).toBe(30);
     expect(new Set(result.reviewIds).size).toBe(30);
-    expect(result.searchBudgetReached).toBe(true);
     expect(h.metrics().searches).toBe(0);
     expect(
       h.properties.get("page:" + h.context.C30.playlists[0]),
@@ -232,20 +306,32 @@ describe("external collector budgets and checkpoints", () => {
   });
   it("advances playlist pagination only after its candidates were acknowledged", () => {
     const h = harness();
-    h.context.C30.playlistPages = 1;
-    h.properties.set("PLAYLIST_IDS", '["playlist"]');
-    h.properties.set("DISCOVERY_PROFILE", "haiku-v1");
-    h.properties.set("page:playlist", "old-page");
+    h.setPlan({ visits: ["PLplaylist000000001"], query: null, missing: 1 });
+    h.properties.set("page:PLplaylist000000001", "old-page");
     h.context.YouTube.PlaylistItems.list = () => ({
       nextPageToken: "next-page",
       items: [{ contentDetails: { videoId: "abcdefghijk" } }],
     });
     h.setFailure(true);
     h.context.collectVideos();
-    expect(h.properties.get("page:playlist")).toBe("old-page");
+    expect(h.properties.get("page:PLplaylist000000001")).toBe("old-page");
+    expect(h.posts.some((p) => p.path.endsWith("/progress"))).toBe(false);
     h.setFailure(false);
     h.context.collectVideos();
-    expect(h.properties.get("page:playlist")).toBe("next-page");
+    expect(h.properties.get("page:PLplaylist000000001")).toBe("next-page");
+  });
+  it("marks a finished playlist exhausted so it restarts from page one later", () => {
+    const h = harness();
+    h.setPlan({ visits: ["PLfinished000000001"], query: null, missing: 1 });
+    h.properties.set("page:PLfinished000000001", "last-page");
+    h.context.YouTube.PlaylistItems.list = () => ({
+      items: [{ contentDetails: { videoId: "abcdefghijk" } }],
+    });
+    h.context.collectVideos();
+    expect(h.properties.get("page:PLfinished000000001")).toBeUndefined();
+    expect(
+      h.posts.find((p) => p.path.endsWith("/progress"))?.data.exhausted,
+    ).toBe(true);
   });
   it("signs imports, bounds requests, deduplicates candidates and records health", () => {
     const h = harness();
@@ -321,33 +407,42 @@ describe("external collector budgets and checkpoints", () => {
     expect(h.metrics().searches).toBe(0);
     expect(h.metrics().releases).toBe(1);
   });
-  it("changes discovery preferences without resetting the daily budget or credentials", () => {
+  it("stops reading pages at the daily read budget and keeps acknowledged work", () => {
     const h = harness();
-    h.properties.set("PLAYLIST_IDS", '["legacy-generic-playlist"]');
-    h.properties.set("rotation", "100");
+    h.setPlan({
+      visits: ["PLsource00000000001", "PLsource00000000002"],
+      query: null,
+      missing: 5,
+    });
+    h.properties.set(
+      "budget:read",
+      JSON.stringify({
+        day: new Date().toISOString().slice(0, 10),
+        count: 2000,
+      }),
+    );
+    const stats = h.context.collectVideos();
+    expect(stats.ok).toBe(false);
+    expect(stats.error).toMatch(/read daily collection budget/);
+    expect(h.metrics().reads).toBe(0);
+    expect(h.metrics().releases).toBe(1);
+  });
+  it("keeps the review tool's playlists without resetting budgets, credentials or progress", () => {
+    const h = harness();
     const quota = JSON.stringify({
       day: new Date().toISOString().slice(0, 10),
       count: 10,
     });
     h.properties.set("budget:search", quota);
+    h.properties.set("playlistCursor", "3");
     h.context.configureCommunityDiscovery();
     expect(h.properties.get("DISCOVERY_PROFILE")).toBe("haiku-v1");
     expect(JSON.parse(h.properties.get("PLAYLIST_IDS")!)).toEqual([
       ...h.context.C30.playlists,
     ]);
-    expect(h.properties.get("rotation")).toBe("0");
+    expect(h.properties.get("playlistCursor")).toBe("3");
     expect(h.properties.get("budget:search")).toBe(quota);
     expect(h.properties.get("COLLECTOR_SECRET")).toBe("test-only-secret");
-    h.properties.set("rotation", "17");
-    h.properties.set("playlistCursor", "3");
-    h.context.configureCommunityDiscovery();
-    expect(h.properties.get("rotation")).toBe("17");
-    expect(h.properties.get("playlistCursor")).toBe("3");
-    const stats = h.context.collectVideos();
-    expect(stats.profile).toBe("haiku-v1");
-    expect(h.posts.find((p) => p.path.endsWith("/import"))?.data.source).toBe(
-      "playlist:haiku-v1:" + h.context.C30.playlists[3],
-    );
   });
   it("does no work when another execution holds the lock", () => {
     const h = harness();
@@ -370,15 +465,18 @@ describe("external collector budgets and checkpoints", () => {
     };
     h.context.YouTube.Videos.list = () => ({ items: [small, long] });
     const stats = { filtered: 0 };
+    const page = { eligible: 0 };
     h.context.inspect_(
       [small.id, long.id],
       "playlist:haiku-v1:PLtest1234567890",
       "new",
       Date.now() + 10000,
       stats,
+      page,
     );
     expect(h.posts[0].data.items.map((v: any) => v.id)).toEqual([small.id]);
     expect(stats.filtered).toBe(1);
+    expect(page.eligible).toBe(1);
     h.posts.length = 0;
     h.context.inspect_(
       [small.id, long.id],
@@ -408,35 +506,48 @@ describe("external collector budgets and checkpoints", () => {
         }),
       ).toBe(allowed);
     });
-  it("bounds related playlist discovery and only considers source titles matching the community references", () => {
+  it("searches with the plan's query and reports only valid playlists for probation", () => {
     const h = harness();
-    h.context.configureCommunityDiscovery();
-    h.context.YouTube.Search.list = () => ({
-      items: [
-        {
-          id: { playlistId: "PLgeneric00000000" },
-          snippet: { title: "Funny pets compilation" },
-        },
-        ...Array.from({ length: 20 }, (_, i) => ({
-          id: { playlistId: `PLrelated000000${i}` },
-          snippet: { title: "YouTube Haiku" },
-        })),
-      ],
-    });
-    const stats = { searches: 0 };
-    h.context.discoverRelatedPlaylists_(
-      h.context.PropertiesService.getScriptProperties(),
-      stats,
-      Date.now() + 10000,
-    );
-    const related = JSON.parse(h.properties.get("RELATED_PLAYLIST_IDS")!);
-    expect(related).toHaveLength(8);
-    expect(related).not.toContain("PLgeneric00000000");
+    h.setPlan({ visits: [], query: "perfectly cut screams", missing: 70 });
+    let q = "";
+    h.context.YouTube.Search.list = (_: string, params: any) => {
+      q = params.q;
+      return {
+        items: [
+          {
+            id: { playlistId: "PLnewplaylist000001" },
+            snippet: { title: "Screams" },
+          },
+          {
+            id: { channelId: "UCnotaplaylist" },
+            snippet: { title: "Channel" },
+          },
+          { id: { playlistId: "bad id" }, snippet: { title: "Broken" } },
+        ],
+      };
+    };
+    const stats = h.context.collectVideos();
+    expect(q).toBe("perfectly cut screams");
+    expect(stats.discovered).toBe(1);
+    const report = h.posts.find((p) => p.data.discovered)!;
+    expect(report.data.discovered).toEqual([
+      { id: "PLnewplaylist000001", title: "Screams" },
+    ]);
   });
-  it("keeps the primary collections moving when a related playlist has disappeared", () => {
+  it("skips the search when the plan has no query", () => {
     const h = harness();
-    h.context.configureCommunityDiscovery();
-    h.properties.set("RELATED_PLAYLIST_IDS", '["PLmissing12345678"]');
+    h.setPlan({ visits: ["PLdefault0000000001"], query: null, missing: 0 });
+    const stats = h.context.collectVideos();
+    expect(stats.searches).toBe(0);
+    expect(h.metrics().searches).toBe(0);
+  });
+  it("reports a vanished playlist and keeps reading the rest of the plan", () => {
+    const h = harness();
+    h.setPlan({
+      visits: ["PLmissing12345678", "PLdefault0000000001"],
+      query: null,
+      missing: 3,
+    });
     h.context.YouTube.PlaylistItems.list = (_part: string, p: any) => {
       if (p.playlistId === "PLmissing12345678")
         throw Error("The playlist cannot be found.");
@@ -445,7 +556,8 @@ describe("external collector budgets and checkpoints", () => {
     const stats = h.context.collectVideos();
     expect(stats.ok).toBe(true);
     expect(stats.unavailablePlaylists).toEqual(["PLmissing12345678"]);
-    expect(JSON.parse(h.properties.get("RELATED_PLAYLIST_IDS")!)).not.toContain(
+    expect(stats.playlistPages).toBe(1);
+    expect(h.posts.find((p) => p.data.unavailable)?.data.source).toBe(
       "PLmissing12345678",
     );
   });

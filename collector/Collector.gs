@@ -1,71 +1,32 @@
 /* Clip Clash (formerly Channel 30): community playlist metadata only. No video downloads or AI processing. */
 var C30 = {
-  searches: 1, // Find related curated playlists, not broad keyword-selected videos.
-  playlistPages: 5,
-  candidates: 500,
+  pagesPerRun: 12, // the Worker's plan may ask for fewer once every length is covered
+  gapPages: 25, // collectForGaps: a manual catch-up run
   refresh: 250,
   deadlineMs: 240000,
   importSize: 5,
   dailySearches: 20,
   dailyReads: 2000,
   profile: "haiku-v1",
-  relatedPlaylists: 8,
-  supplementary: [
-    "UUjWsE9cjRu5gImk99yFhwVg", // Gianni Matragrano
-    "UU4mvIQntW-fX27Ez-U-KDHw", // Luke Correia
-    "UU6MFZAOHXlKK1FI7V0XQVeA", // ProZD
-    "UUPdaxSov0mgwh77JvjQO2jQ", // Man Carrying Thing (older pages may qualify)
-  ],
+  // The manual review tool still samples the four original community playlists.
   playlists: [
     "PLv3TTBr1W_9tppikBxAE_G6qjWdBljBHJ", // EpicDonutDude: Instant Regret
     "PLYb74g1gGQ0wmPN8vemhi49o6yu9TNOGm", // Instant Regret (Memes)
     "PLfINogWdDN60ooq4cglyFNzya34TkJaJQ", // Ancient Memes and internet classics
     "PLHEBsC_NxJ_R3KnXJa4BfF7NEbnNvW_jg", // ancient memes
   ],
-  queries: [
-    "youtube haiku",
-    "instant regret clicking this playlist",
-    "ancient memes",
-    "internet classics",
-    "youtube haiku poetry",
-    "perfectly cut screams",
-    "play it again sam short memes",
-    "unexpected short memes",
-  ],
 };
-function configureSupplementarySources() {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000))
-    throw new Error("Collector is running; try configuration later.");
-  try {
-    var p = requireConfig_(),
-      related = JSON.parse(p.getProperty("RELATED_PLAYLIST_IDS") || "[]");
-    var combined = C30.supplementary.concat(
-      related.filter(function (id) {
-        return C30.supplementary.indexOf(id) < 0;
-      }),
-    );
-    p.setProperty(
-      "RELATED_PLAYLIST_IDS",
-      JSON.stringify(combined.slice(0, C30.relatedPlaylists)),
-    );
-    // Preserve primary playlists, progress, triggers, credentials and quota counters.
-  } finally {
-    lock.releaseLock();
-  }
-}
+// Popularity and channel ride along in the same videos.list call (still one quota unit).
+var VIDEO_PART =
+  "snippet,contentDetails,status,liveStreamingDetails,statistics";
+var VIDEO_FIELDS =
+  "items(id,snippet(title,channelId,channelTitle,defaultAudioLanguage,defaultLanguage,liveBroadcastContent),contentDetails(duration,contentRating),status(privacyStatus,embeddable,madeForKids),liveStreamingDetails,statistics(viewCount,likeCount))";
 function configureCommunityDiscovery() {
-  var p = requireConfig_(),
-    migrating = p.getProperty("DISCOVERY_PROFILE") !== C30.profile;
+  var p = requireConfig_();
   p.setProperty("DISCOVERY_PROFILE", C30.profile);
   p.setProperty("PLAYLIST_IDS", JSON.stringify(C30.playlists));
-  if (migrating) {
-    p.setProperty("rotation", "0");
-    p.setProperty("playlistCursor", "0");
-    p.setProperty("relatedCursor", "0");
-    p.setProperty("RELATED_PLAYLIST_IDS", "[]");
-  }
-  // Keep credentials, triggers, pending batches and quota counters unchanged.
+  if (!p.getProperty("playlistCursor")) p.setProperty("playlistCursor", "0");
+  // Keep credentials, triggers, pending batches, page progress and quota counters unchanged.
 }
 function installCollector() {
   requireConfig_();
@@ -76,7 +37,7 @@ function installCollector() {
     .forEach(function (t) {
       ScriptApp.deleteTrigger(t);
     });
-  ScriptApp.newTrigger("collectVideos").timeBased().everyHours(6).create();
+  ScriptApp.newTrigger("collectVideos").timeBased().everyHours(3).create();
 }
 function requireConfig_() {
   var p = PropertiesService.getScriptProperties();
@@ -220,27 +181,25 @@ function importItems_(items, missing, source, runId, deadline) {
   }
   return accepted;
 }
-function inspect_(ids, source, runId, deadline, stats) {
+function inspect_(ids, source, runId, deadline, stats, page) {
   var accepted = 0;
   for (var i = 0; i < ids.length; i += 50) {
     if (Date.now() > deadline) throw new Error("Execution budget reached.");
     var batch = ids.slice(i, i + 50),
-      response = youtube_(
-        "Videos",
-        "snippet,contentDetails,status,liveStreamingDetails",
-        {
-          id: batch.join(","),
-          fields:
-            "items(id,snippet(title,channelTitle,defaultAudioLanguage,defaultLanguage,liveBroadcastContent),contentDetails(duration,contentRating),status(privacyStatus,embeddable,madeForKids),liveStreamingDetails)",
-        },
-      ),
+      response = youtube_("Videos", VIDEO_PART, {
+        id: batch.join(","),
+        fields: VIDEO_FIELDS,
+      }),
       items = response.items || [];
     var found = {};
     items.forEach(function (v) {
       found[v.id] = true;
     });
+    var eligible =
+      source === "refresh" ? items : items.filter(candidateEligible_);
+    if (page) page.eligible += eligible.length;
     accepted += importItems_(
-      source === "refresh" ? items : items.filter(candidateEligible_),
+      eligible,
       source === "refresh"
         ? batch.filter(function (id) {
             return !found[id];
@@ -251,9 +210,7 @@ function inspect_(ids, source, runId, deadline, stats) {
       deadline,
     );
     if (stats && source !== "refresh")
-      stats.filtered += items.filter(function (item) {
-        return !candidateEligible_(item);
-      }).length;
+      stats.filtered += items.length - eligible.length;
   }
   return accepted;
 }
@@ -337,14 +294,13 @@ function collectReviewVideos() {
     }
     if (offset < total)
       throw new Error("Execution budget reached during deduplication.");
-    discoverRelatedPlaylists_(p, stats, deadline);
     var playlists = JSON.parse(p.getProperty("PLAYLIST_IDS") || "[]"),
       cursor = Number(p.getProperty("playlistCursor") || 0);
     for (
       var j = 0;
-      j < C30.playlistPages &&
+      j < 5 &&
       stats.reviewIds.length < 30 &&
-      stats.inspected < C30.candidates &&
+      stats.inspected < 500 &&
       Date.now() < deadline;
       j++
     ) {
@@ -369,15 +325,10 @@ function collectReviewVideos() {
       if (ids.length) {
         stats.inspected += ids.length;
         items =
-          youtube_(
-            "Videos",
-            "snippet,contentDetails,status,liveStreamingDetails",
-            {
-              id: ids.join(","),
-              fields:
-                "items(id,snippet(title,channelTitle,defaultAudioLanguage,defaultLanguage,liveBroadcastContent),contentDetails(duration,contentRating),status(privacyStatus,embeddable,madeForKids),liveStreamingDetails)",
-            },
-          ).items || [];
+          youtube_("Videos", VIDEO_PART, {
+            id: ids.join(","),
+            fields: VIDEO_FIELDS,
+          }).items || [];
       }
       var eligible = items.filter(function (item) {
         var language =
@@ -414,72 +365,133 @@ function collectReviewVideos() {
     stats.error = String(e.message || e).slice(0, 500);
     console.error(stats.error);
   } finally {
-    stats.elapsedMs = Date.now() - start;
-    var p = PropertiesService.getScriptProperties(),
-      day = new Date().toISOString().slice(0, 10);
-    ["search", "read"].forEach(function (kind) {
-      var value = JSON.parse(p.getProperty("budget:" + kind) || "{}");
-      stats[kind === "search" ? "dailySearches" : "dailyReads"] =
-        value.day === day ? value.count : 0;
-    });
-    try {
-      signedPost_("/api/collector/health", stats);
-    } catch (e) {
-      console.error("Health update failed: " + e.message);
-    }
+    finish_(stats, start);
     lock.releaseLock();
   }
   return stats;
 }
-function discoverRelatedPlaylists_(p, stats, deadline) {
-  var related = JSON.parse(p.getProperty("RELATED_PLAYLIST_IDS") || "[]"),
-    rotation = Number(p.getProperty("rotation") || 0),
-    primary = JSON.parse(p.getProperty("PLAYLIST_IDS") || "[]");
-  for (var q = 0; q < C30.searches && Date.now() < deadline; q++) {
+// Reads the pages the Worker's plan chose, reporting each one once its imports are
+// acknowledged. Sources, priorities and promotion all live in the Worker.
+function harvest_(visits, stats, runId, deadline) {
+  var p = PropertiesService.getScriptProperties(),
+    seen = {};
+  for (var j = 0; j < visits.length && Date.now() < deadline; j++) {
+    var source = String(visits[j]),
+      key = "page:" + source,
+      params = {
+        playlistId: source,
+        maxResults: 50,
+        fields: "nextPageToken,items(contentDetails/videoId)",
+      };
+    var token = p.getProperty(key);
+    if (token) params.pageToken = token;
     var response;
     try {
-      response = youtube_("Search", "snippet", {
-        q: C30.queries[(rotation + q) % C30.queries.length],
-        type: "playlist",
-        maxResults: 10,
-        safeSearch: "strict",
-        relevanceLanguage: "en",
-        fields: "items(id/playlistId,snippet/title)",
-      });
+      response = youtube_("PlaylistItems", "contentDetails", params);
     } catch (e) {
       if (
-        String(e.message || e).indexOf(
-          "search daily collection budget reached",
-        ) >= 0
+        !/playlist.*(?:cannot be found|not found|notFound|private)/i.test(
+          String(e.message || e),
+        )
       )
-        stats.searchBudgetReached = true;
-      else stats.searchError = String(e.message || e).slice(0, 250);
-      break; // Search failure cannot discard the already acknowledged primary pages.
+        throw e;
+      stats.unavailablePlaylists = (stats.unavailablePlaylists || []).concat([
+        source,
+      ]);
+      signedPost_("/api/collector/progress", {
+        source: source,
+        unavailable: true,
+      });
+      p.deleteProperty(key);
+      continue;
     }
-    stats.searches++;
+    var ids = [];
     (response.items || []).forEach(function (item) {
-      var id = item.id && item.id.playlistId,
-        title = (item.snippet && item.snippet.title) || "";
-      if (
-        /^PL[\w-]{10,80}$/.test(id || "") &&
-        /youtube\s*haiku|instant\s+regret|ancient\s+memes|internet\s+classics|perfectly\s*cut\s*screams|play\s*it\s*again\s*sam|unexpected\s+(?:short\s+)?memes/i.test(
-          title,
-        ) &&
-        primary.indexOf(id) < 0 &&
-        related.indexOf(id) < 0 &&
-        related.length < C30.relatedPlaylists
-      )
-        related.push(id);
+      var id = item.contentDetails && item.contentDetails.videoId;
+      if (id && !seen[id]) {
+        seen[id] = true;
+        ids.push(id);
+      }
     });
+    var page = { eligible: 0 };
+    stats.inspected += ids.length;
+    var accepted = inspect_(
+      ids,
+      "playlist:haiku-v1:" + source,
+      runId + ":page:" + j,
+      deadline,
+      stats,
+      page,
+    );
+    stats.accepted += accepted;
+    signedPost_("/api/collector/progress", {
+      source: source,
+      inspected: ids.length,
+      eligible: page.eligible,
+      accepted: accepted,
+      exhausted: !response.nextPageToken,
+    });
+    // Advance only a fully acknowledged page. Failures retain its old token and signed pending batch.
+    if (response.nextPageToken) p.setProperty(key, response.nextPageToken);
+    else p.deleteProperty(key);
+    stats.playlistPages++;
   }
-  p.setProperty("rotation", String(rotation + stats.searches));
-  p.setProperty(
-    "RELATED_PLAYLIST_IDS",
-    JSON.stringify(related.slice(0, C30.relatedPlaylists)),
-  );
-  stats.relatedPlaylists = related.length;
 }
-function collectVideos() {
+// One playlist search per run, aimed by the Worker at the length band furthest behind.
+// New playlists join on probation; search failure never undoes harvested pages.
+function searchPlaylists_(query, stats, deadline) {
+  if (!query || Date.now() >= deadline) return;
+  var response;
+  try {
+    response = youtube_("Search", "snippet", {
+      q: query,
+      type: "playlist",
+      maxResults: 10,
+      safeSearch: "strict",
+      relevanceLanguage: "en",
+      fields: "items(id/playlistId,snippet/title)",
+    });
+  } catch (e) {
+    if (
+      String(e.message || e).indexOf(
+        "search daily collection budget reached",
+      ) >= 0
+    )
+      stats.searchBudgetReached = true;
+    else stats.searchError = String(e.message || e).slice(0, 250);
+    return;
+  }
+  stats.searches++;
+  var found = (response.items || [])
+    .map(function (item) {
+      return {
+        id: item.id && item.id.playlistId,
+        title: (item.snippet && item.snippet.title) || "",
+      };
+    })
+    .filter(function (f) {
+      return /^PL[\w-]{10,80}$/.test(f.id || "");
+    });
+  if (found.length)
+    stats.discovered =
+      signedPost_("/api/collector/progress", { discovered: found }).added || 0;
+}
+function finish_(stats, start) {
+  stats.elapsedMs = Date.now() - start;
+  var p = PropertiesService.getScriptProperties(),
+    day = new Date().toISOString().slice(0, 10);
+  ["search", "read"].forEach(function (kind) {
+    var value = JSON.parse(p.getProperty("budget:" + kind) || "{}");
+    stats[kind === "search" ? "dailySearches" : "dailyReads"] =
+      value.day === day ? value.count : 0;
+  });
+  try {
+    signedPost_("/api/collector/health", stats);
+  } catch (e) {
+    console.error("Health update failed: " + e.message);
+  }
+}
+function collect_(maxPages) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   var start = Date.now(),
@@ -497,14 +509,12 @@ function collectVideos() {
       profile: C30.profile,
     };
   try {
-    var p = requireConfig_(),
-      pending = readPending_();
+    requireConfig_();
+    var pending = readPending_();
     if (pending) {
       signedPost_("/api/collector/import", pending);
       clearPending_();
     }
-    if (p.getProperty("DISCOVERY_PROFILE") !== C30.profile)
-      configureCommunityDiscovery();
     var refreshResponse = signedPost_("/api/collector/refresh", {
         limit: C30.refresh,
       }),
@@ -516,102 +526,26 @@ function collectVideos() {
       stats.expansionPaused = true;
       return stats;
     }
-    var playlists = JSON.parse(p.getProperty("PLAYLIST_IDS") || "[]"),
-      related = JSON.parse(p.getProperty("RELATED_PLAYLIST_IDS") || "[]"),
-      cursor = Number(p.getProperty("playlistCursor") || 0),
-      relatedCursor = Number(p.getProperty("relatedCursor") || 0),
-      seen = {};
-    if (!Array.isArray(playlists) || !playlists.length)
-      throw new Error("PLAYLIST_IDS must be a nonempty JSON array.");
-    // A page from each primary collection precedes any related collection.
-    for (
-      var j = 0;
-      j < C30.playlistPages &&
-      stats.inspected < C30.candidates &&
-      Date.now() < deadline;
-      j++
-    ) {
-      var useRelated = j >= playlists.length && related.length > 0,
-        playlist = String(
-          useRelated
-            ? related[relatedCursor % related.length]
-            : playlists[(cursor + j) % playlists.length],
-        ),
-        key = "page:" + playlist,
-        params = {
-          playlistId: playlist,
-          maxResults: 50,
-          fields: "nextPageToken,items(contentDetails/videoId)",
-        };
-      var page = p.getProperty(key);
-      if (page) params.pageToken = page;
-      var response,
-        ids = [];
-      try {
-        response = youtube_("PlaylistItems", "contentDetails", params);
-      } catch (e) {
-        if (
-          !/playlist.*(?:cannot be found|not found|notFound|private)/i.test(
-            String(e.message || e),
-          )
-        )
-          throw e;
-        stats.unavailablePlaylists = stats.unavailablePlaylists || [];
-        stats.unavailablePlaylists.push(playlist);
-        if (useRelated) {
-          related = related.filter(function (id) {
-            return id !== playlist;
-          });
-          p.setProperty("RELATED_PLAYLIST_IDS", JSON.stringify(related));
-        }
-        p.setProperty("playlistCursor", String(cursor + j + 1));
-        continue;
-      }
-      (response.items || []).forEach(function (item) {
-        var id = item.contentDetails.videoId;
-        if (id && !seen[id] && stats.inspected + ids.length < C30.candidates) {
-          seen[id] = true;
-          ids.push(id);
-        }
-      });
-      stats.inspected += ids.length;
-      stats.accepted += inspect_(
-        ids,
-        "playlist:haiku-v1:" + playlist,
-        runId + ":page:" + j,
-        deadline,
-        stats,
-      );
-      // Advance only a fully acknowledged page. Failures retain its old token and signed pending batch.
-      if (response.nextPageToken) p.setProperty(key, response.nextPageToken);
-      else p.deleteProperty(key);
-      if (useRelated) {
-        relatedCursor++;
-        p.setProperty("relatedCursor", String(relatedCursor));
-      }
-      p.setProperty("playlistCursor", String(cursor + j + 1));
-      stats.playlistPages++;
-    }
-    discoverRelatedPlaylists_(p, stats, deadline);
+    var plan = signedPost_("/api/collector/plan", { maxPages: maxPages });
+    stats.missing = plan.missing;
+    stats.plannedPages = (plan.visits || []).length;
+    harvest_(plan.visits || [], stats, runId, deadline);
+    searchPlaylists_(plan.query, stats, deadline);
     stats.ok = true;
   } catch (e) {
     stats.error = String(e.message || e).slice(0, 500);
     console.error(stats.error);
   } finally {
-    stats.elapsedMs = Date.now() - start;
-    var properties = PropertiesService.getScriptProperties(),
-      day = new Date().toISOString().slice(0, 10);
-    ["search", "read"].forEach(function (kind) {
-      var budget = JSON.parse(properties.getProperty("budget:" + kind) || "{}");
-      stats[kind === "search" ? "dailySearches" : "dailyReads"] =
-        budget.day === day ? budget.count : 0;
-    });
-    try {
-      signedPost_("/api/collector/health", stats);
-    } catch (e) {
-      console.error("Health update failed: " + e.message);
-    }
+    finish_(stats, start);
     lock.releaseLock();
   }
   return stats;
+}
+// Scheduled every three hours by installCollector.
+function collectVideos() {
+  return collect_(C30.pagesPerRun);
+}
+// Manual catch-up: run a few times to close the biggest gaps quickly.
+function collectForGaps() {
+  return collect_(C30.gapPages);
 }

@@ -8,6 +8,7 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   DEV_DEMO: string;
   CATALOGUE_TARGET: string;
+  COVERAGE_TARGET?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
   TURNSTILE_SECRET?: string;
