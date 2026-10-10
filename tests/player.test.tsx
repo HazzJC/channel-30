@@ -158,3 +158,51 @@ it("quietly catches a drifting viewer up, then hands over a resync button", asyn
   act(() => vi.advanceTimersByTime(1000));
   expect(mount.querySelector(".resync")).not.toBeNull();
 });
+it("loads each new clip into the same player with sound back on after a forced mute", async () => {
+  const cue = vi.fn(),
+    unMute = vi.fn(),
+    mute = vi.fn();
+  let muted = false;
+  Object.assign((window as any).YT.Player.prototype, {
+    cueVideoById: cue,
+    unMute: () => {
+      muted = false;
+      unMute();
+    },
+    mute: () => {
+      muted = true;
+      mute();
+    },
+    isMuted: () => muted,
+  });
+  await render({ startAt: 101000, roundId: "r1" });
+  await enable();
+  act(() => options.events.onAutoplayBlocked());
+  expect(muted).toBe(true);
+  await render({
+    video: { ...video, id: "zyxwvutsrqp" },
+    startAt: 120000,
+    roundId: "r2",
+  });
+  expect(destroyed).not.toHaveBeenCalled();
+  expect(cue).toHaveBeenCalledWith("zyxwvutsrqp");
+  expect(muted).toBe(false);
+  expect(mount.querySelector(".sound-chip")).toBeNull();
+});
+it("keeps a mute the viewer chose themselves when the channel changes", async () => {
+  let muted = false;
+  Object.assign((window as any).YT.Player.prototype, {
+    cueVideoById: vi.fn(),
+    unMute: () => (muted = false),
+    isMuted: () => muted,
+  });
+  await render({ startAt: 101000, roundId: "r1" });
+  await enable();
+  muted = true; // pressed mute in YouTube's own controls
+  await render({
+    video: { ...video, id: "zyxwvutsrqp" },
+    startAt: 120000,
+    roundId: "r2",
+  });
+  expect(muted).toBe(true);
+});

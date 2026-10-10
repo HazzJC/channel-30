@@ -79,7 +79,11 @@ export function Player({
     naturalEnd = useRef(false),
     loaded = useRef(false),
     pendingStart = useRef(false),
-    resyncs = useRef(0);
+    resyncs = useRef(0),
+    // Which clip and round the player currently holds.
+    shown = useRef(""),
+    // True while we muted the player because the browser refused sound.
+    forcedMute = useRef(false);
   // Where the shared clock says the clip should be right now, in seconds.
   const clock = useRef({ startAt, offset });
   clock.current = { startAt, offset };
@@ -142,27 +146,53 @@ export function Player({
       { duration: 420, easing: "ease-out" },
     );
   }, [video?.id]);
+  // Put the current clip into the player. One YouTube player is kept for the whole
+  // visit: a fresh player per clip would start muted again whenever YouTube remembered
+  // an earlier muted-autoplay fallback, and loses the sound permission on Safari.
+  function sync(initial = false) {
+    const p = player.current;
+    if (!p || !loaded.current || !video || video.demo) return;
+    const key = `${video.id}:${roundId || ""}`,
+      fresh = shown.current !== key;
+    if (!fresh && !initial) return;
+    // Keep sound on for each new clip unless the viewer muted it themselves.
+    const userMuted = !initial && !forcedMute.current && p.isMuted?.();
+    if (!userMuted) {
+      p.unMute?.();
+      forcedMute.current = false;
+      setSoundBlocked(false);
+    }
+    const autoplay = privateView && autoPlay && !startAt;
+    if (fresh) {
+      shown.current = key;
+      if (autoplay) p.loadVideoById?.(video.id);
+      else p.cueVideoById?.(video.id);
+    } else if (autoplay && !pendingStart.current) p.playVideo?.();
+    if (pendingStart.current) kick();
+    callbacks.current.onReady?.();
+  }
+  const live = useRef({ sync });
+  live.current = { sync };
+  const real = !!video && !video.demo;
   useEffect(() => {
-    if (!video || video.demo || !enabled) return;
+    if (!real || !enabled) return;
     let disposed = false;
     loaded.current = false;
     void youtubeAPI().then(() => {
-      if (disposed || !host.current) return;
+      if (disposed || !host.current || !video) return;
       host.current.innerHTML = "";
       const div = document.createElement("div");
       host.current.appendChild(div);
+      shown.current = `${video.id}:${roundId || ""}`;
       player.current = new (window as any).YT.Player(div, {
         videoId: video.id,
         width: "100%",
         height: "100%",
         playerVars: { playsinline: 1, origin: location.origin, autoplay: 0 },
         events: {
-          onReady: (e: any) => {
+          onReady: () => {
             loaded.current = true;
-            if (pendingStart.current) kick();
-            else if (privateView && autoPlay && !startAt)
-              e?.target?.playVideo?.();
-            callbacks.current.onReady?.();
+            live.current.sync(true);
           },
           onStateChange: (e: any) => {
             if (e.data === 0) naturalEnd.current = true;
@@ -174,6 +204,7 @@ export function Player({
             const p = player.current;
             if (p?.mute) {
               p.mute();
+              forcedMute.current = true;
               p.playVideo();
               setSoundBlocked(true);
             } else setBlocked(true);
@@ -187,10 +218,13 @@ export function Player({
     });
     return () => {
       disposed = true;
+      loaded.current = false;
+      shown.current = "";
       player.current?.destroy();
       player.current = undefined;
     };
-  }, [video?.id, video?.demo, enabled, roundId]);
+  }, [real, enabled]);
+  useEffect(() => sync(), [video?.id, roundId]);
   useEffect(() => {
     if (enabled && video?.demo) callbacks.current.onReady?.();
   }, [enabled, video?.id, video?.demo, roundId]);
@@ -440,6 +474,7 @@ export function Player({
             data-sfx="pop"
             onClick={() => {
               player.current?.unMute?.();
+              forcedMute.current = false;
               setSoundBlocked(false);
             }}
           >
