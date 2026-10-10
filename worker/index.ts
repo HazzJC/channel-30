@@ -33,6 +33,7 @@ import {
   workPlan,
 } from "./sources";
 import { HttpError, json, type Env } from "./env";
+import { arrivals, keep, rateAlone } from "./arrivals";
 export { WatchRoom, RateLimiter } from "./room";
 async function readBody(req: Request, max = 32768) {
   if (Number(req.headers.get("Content-Length")) > max)
@@ -282,6 +283,9 @@ async function route(req: Request, env: Env) {
         rooms: results.results,
       });
     }
+    // Lets the frontend show owner controls after Cloudflare Access sign-in.
+    if (path === "/api/admin/me" && req.method === "GET")
+      return json({ owner: true });
     if (path === "/api/admin/videos" && req.method === "GET")
       return json(await adminVideos(env, u.searchParams));
     const { data } = await readBody(req);
@@ -317,6 +321,10 @@ async function route(req: Request, env: Env) {
       if (data.action === "retire") await retire(env, id, "admin");
       else if (data.action === "activate") await reactivate(env, id);
       else throw new HttpError("Choose retire or activate.");
+      return json({ ok: true });
+    }
+    if (path === "/api/admin/keep") {
+      await keep(env, data.videoId, data.kept !== false);
       return json({ ok: true });
     }
     if (path === "/api/admin/restore") {
@@ -429,6 +437,20 @@ async function route(req: Request, env: Env) {
     const { data } = await readBody(req);
     await challenge(req, env, data.challenge);
     return json(await submit(env, youtubeId(String(data.url || ""))));
+  }
+  if (path === "/api/arrivals" && req.method === "GET")
+    return json(
+      await arrivals(
+        env,
+        id,
+        Math.max(0, Math.min(600, Number(u.searchParams.get("offset")) || 0)),
+      ),
+    );
+  if (path === "/api/rate" && req.method === "POST") {
+    await limited(req, env, "rate", 40, id);
+    const { data } = await readBody(req);
+    await rateAlone(env, id, data.videoId, data.score);
+    return json({ ok: true });
   }
   if (path === "/api/report" && req.method === "POST") {
     await limited(req, env, "report", 5, id);

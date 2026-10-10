@@ -393,8 +393,38 @@ try {
       after.average * after.count - (before.average * before.count + 2),
     ) < 0.00001,
   );
+  // New arrivals: newest first, rated alone (replaceable), kept and removed by the owner.
+  const fresh = await api("/api/arrivals", undefined, sessions[1]);
+  assert.ok(fresh.videos.length > 0);
+  assert.ok(fresh.videos[0].addedAt >= fresh.videos.at(-1).addedAt);
+  const pick = fresh.videos[0];
+  await api("/api/rate", { videoId: pick.id, score: 4 }, sessions[1]);
+  await api("/api/rate", { videoId: pick.id, score: 5 }, sessions[1]);
+  await assert.rejects(
+    api("/api/rate", { videoId: pick.id, score: 9 }, sessions[1]),
+    /1 to 5/,
+  );
+  const rated = (
+    await api("/api/arrivals", undefined, sessions[1])
+  ).videos.find((v) => v.id === pick.id);
+  assert.equal(rated.mine, 5);
+  assert.equal(rated.count, pick.count + 1);
+  assert.equal((await api("/api/admin/me")).owner, true);
+  await api("/api/admin/keep", { videoId: pick.id });
+  assert.equal(
+    (await api("/api/arrivals", undefined, sessions[1])).videos.find(
+      (v) => v.id === pick.id,
+    ).kept,
+    true,
+  );
+  await api("/api/admin/block", { videoId: pick.id, reason: "Off-taste" });
+  assert.ok(
+    !(await api("/api/arrivals", undefined, sessions[1])).videos.some(
+      (v) => v.id === pick.id,
+    ),
+  );
   console.log(
-    "PASS: two-client tournament, 16-player private disjoint hands, readiness, anonymous ballots, champion persistence, replaceable public ratings, signed automatic imports, deduplication, blocked re-ingestion, gap-targeted plans, trial-source popularity gating and promotion, source retirement and reactivation, admin browsing and bulk removal, and collector authentication.",
+    "PASS: two-client tournament, 16-player private disjoint hands, readiness, anonymous ballots, champion persistence, replaceable public ratings, signed automatic imports, deduplication, blocked re-ingestion, gap-targeted plans, trial-source popularity gating and promotion, source retirement and reactivation, admin browsing and bulk removal, new arrivals with solo ratings and owner keep/remove, and collector authentication.",
   );
 } finally {
   clients.forEach((c) => c.ws.close());

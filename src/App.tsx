@@ -14,7 +14,7 @@ import {
 import { ClashHome, Discover, Leaderboard } from "./Catalogue";
 import { RoomSetup } from "./Setup";
 import { Room } from "./Room";
-import { Review } from "./Review";
+import { Arrivals } from "./Arrivals";
 import { About } from "./About";
 import { Admin } from "./Admin";
 import { authed, navigate, request } from "./api";
@@ -23,6 +23,7 @@ import { setMuted, sfx, useMuted } from "./sound";
 // "tournament" was the old home of the knockout; keep old links working.
 const currentRoute = () => {
   const hash = location.hash.slice(1);
+  if (hash === "review") return "new"; // the old Fresh batch link
   return !hash || hash === "tournament" ? "clash" : hash;
 };
 export default function App() {
@@ -86,9 +87,9 @@ export default function App() {
             <Trophy size={17} />
             Hall of Fame
           </a>
-          <a className={route === "review" ? "active" : ""} href="#review">
+          <a className={route === "new" ? "active" : ""} href="#new">
             <ListVideo size={17} />
-            Fresh batch
+            New arrivals
           </a>
         </nav>
         <div className="header-actions">
@@ -123,8 +124,8 @@ export default function App() {
           <Discover onSetup={() => setSetup("browse")} />
         ) : route === "admin" ? (
           <Admin />
-        ) : route === "review" ? (
-          <Review />
+        ) : route === "new" ? (
+          <Arrivals />
         ) : route === "about" ? (
           <About />
         ) : (
@@ -144,7 +145,7 @@ export default function App() {
           <button onClick={() => setInfo("privacy")}>
             Privacy & your data
           </button>
-          <a href="#review">Latest review batch</a>
+          <a href="#new">New arrivals</a>
           <a href="#admin">Admin</a>
         </div>
         <span className="footer-note">

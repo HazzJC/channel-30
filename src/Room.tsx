@@ -25,6 +25,7 @@ import { LengthRange } from "./LengthRange";
 import { useRoom } from "./useRoom";
 import { Burst } from "./Brand";
 import { sfx } from "./sound";
+import { LAUGHS, LaughFace, RatingFaces } from "./Faces";
 import { JoinRoom } from "./Setup";
 import { Player } from "./Player";
 import { Submit, Report } from "./Catalogue";
@@ -981,14 +982,7 @@ function CandidatePicker({
     </div>
   );
 }
-const LAUGHS = [
-  ["😐", "Not funny"],
-  ["🙂", "A little smile"],
-  ["😄", "Pretty funny"],
-  ["😂", "Big laugh"],
-  ["🤣", "Hilarious"],
-];
-// Sits right under the TV so rating never needs a scroll; unlocks at the voting point.
+// Slides up over the bottom of the picture when voting unlocks, so the page never moves.
 function RateOverlay({
   open,
   mine,
@@ -1013,12 +1007,10 @@ function RateOverlay({
         className="rate-badge"
         data-sfx="tick"
         onClick={() => setFolded(false)}
-        aria-label={`You rated it ${chosen[1]}. Change your rating`}
+        aria-label={`You rated it ${chosen}. Change your rating`}
       >
-        <i className="laugh-face" aria-hidden="true">
-          {chosen[0]}
-        </i>
-        <span>{chosen[1]}</span>
+        <LaughFace level={mine!} />
+        <span>{chosen}</span>
         {average !== undefined ? <b>Room {average.toFixed(1)}</b> : null}
       </button>
     );
@@ -1034,26 +1026,13 @@ function RateOverlay({
               : "Tap a face"}
         </small>
       </span>
-      <div className="rating-buttons" role="group" aria-label="Rate this clip">
-        {LAUGHS.map(([face, label], i) => (
-          <button
-            key={label}
-            className={mine === i + 1 ? "selected" : ""}
-            data-sfx="pop"
-            onClick={() => {
-              onRate(i + 1);
-              setFolded(true);
-            }}
-            aria-label={`${i + 1} of 5: ${label}`}
-            aria-pressed={mine === i + 1}
-          >
-            <i className="laugh-face" aria-hidden="true">
-              {face}
-            </i>
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
+      <RatingFaces
+        mine={mine}
+        onRate={(score) => {
+          onRate(score);
+          setFolded(true);
+        }}
+      />
     </div>
   );
 }

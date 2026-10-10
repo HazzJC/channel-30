@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { OWNER_HINT } from "./Arrivals";
 import {
   ArrowUpRight,
   Check,
@@ -43,6 +44,12 @@ export function Admin() {
     try {
       setData(await request("/api/admin"));
       setError("");
+      // Lets New arrivals show Keep/Remove without probing for everyone else.
+      try {
+        localStorage.setItem(OWNER_HINT, "1");
+      } catch {
+        /* owner controls just stay hidden */
+      }
     } catch (e) {
       setError((e as Error).message);
     }

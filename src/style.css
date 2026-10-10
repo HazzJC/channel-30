@@ -2115,6 +2115,97 @@ footer::before {
   letter-spacing: 0.04em;
 }
 
+/* ---------- New arrivals ---------- */
+.arrival-rate {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 12px 12px 20px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+.arrival-rate .rate-label {
+  width: 11em;
+}
+.arrival-rate.open .rate-label small {
+  color: var(--teal-deep);
+}
+.arrival-rate .rating-buttons button:disabled {
+  opacity: 0.45;
+  filter: grayscale(0.7);
+}
+.owner-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  background: var(--cream);
+  border: 2.5px dashed var(--ink);
+  border-radius: 18px;
+}
+.owner-bar .sticker-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.owner-remove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.check-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+.check-row input {
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  padding: 0;
+}
+.stack-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.stack-meta .laugh-face {
+  width: 22px;
+  height: 22px;
+}
+.button.nudge {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@media (max-width: 640px) {
+  .arrival-rate {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+  }
+  .arrival-rate .rate-label {
+    width: auto;
+  }
+  .arrival-rate .rating-buttons {
+    gap: 5px;
+  }
+  .arrival-rate .rating-buttons span {
+    font-size: 10.5px;
+  }
+  .arrival-rate .laugh-face {
+    width: 34px;
+    height: 34px;
+  }
+}
+
 /* ---------- Rooms ---------- */
 .broadcast-room {
   padding-top: 30px;
@@ -2648,9 +2739,11 @@ footer::before {
   opacity: 0.4;
 }
 .laugh-face {
-  font-size: 28px;
-  font-style: normal;
-  line-height: 1.1;
+  display: block;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  overflow: visible;
 }
 .rating-buttons button:hover:not(:disabled) .laugh-face,
 .rating-buttons button.selected .laugh-face {
@@ -2738,7 +2831,9 @@ footer::before {
   animation: pop-in 0.35s var(--boing) both;
 }
 .rate-badge .laugh-face {
-  font-size: 22px;
+  width: 30px;
+  height: 30px;
+  margin-block: -6px -2px;
 }
 .rate-badge b {
   padding: 1px 8px;
@@ -2815,7 +2910,8 @@ footer::before {
     border-radius: 12px;
   }
   .rate-overlay .laugh-face {
-    font-size: 22px;
+    width: 30px;
+    height: 30px;
   }
   .ballot-overlay .vote-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
