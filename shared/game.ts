@@ -246,6 +246,67 @@ export function tick(s: RoomState, now = Date.now(), random = Math.random) {
     }
   }
 }
+// People whose skip votes count: everyone connected who isn't spectating.
+export function skipVoters(s: RoomState) {
+  return s.members.filter((m) => m.connected && !m.spectator).map((m) => m.id);
+}
+// The skip list after this guest toggles their vote, and whether it carries.
+function toggledSkips(s: RoomState, guest: string) {
+  const r = s.round!;
+  const skips = r.skips?.includes(guest)
+    ? r.skips.filter((id) => id !== guest)
+    : [...(r.skips || []), guest];
+  const voters = skipVoters(s);
+  return {
+    skips,
+    passes:
+      skips.filter((id) => voters.includes(id)).length * 2 > voters.length,
+  };
+}
+export function skipWouldPass(s: RoomState, guest: string) {
+  return !!s.round && toggledSkips(s, guest).passes;
+}
+function changeChannel(
+  s: RoomState,
+  candidates: Video[],
+  target: string | undefined,
+  videoId: string | undefined,
+  now: number,
+  random: () => number,
+) {
+  const unseen = candidates.filter(
+    (v) =>
+      !s.seen.includes(v.id) &&
+      (!target || target === "all" || v.bucket === Number(target)),
+  );
+  if (!unseen.length)
+    throw new Error(
+      "No unseen videos remain in this bucket. Choose another duration or replay.",
+    );
+  let diverse = unseen.filter((v) => !s.creators.slice(-3).includes(v.creator));
+  if (!diverse.length) diverse = unseen;
+  let choice: Video;
+  if (videoId) {
+    choice =
+      diverse.find((v) => v.id === videoId) ||
+      unseen.find((v) => v.id === videoId)!;
+    if (!choice) throw new Error("That video is not available.");
+  } else {
+    if (s.settings.rule.kind === "max" && s.settings.rule.max === 30) {
+      const buckets = [...new Set(diverse.map((v) => v.bucket))];
+      const bucket = buckets[Math.floor(random() * buckets.length)];
+      diverse = diverse.filter((v) => v.bucket === bucket);
+    }
+    if (random() < 0.2) {
+      const min = Math.min(...diverse.map((v) => v.count || 0));
+      diverse = diverse.filter((v) => (v.count || 0) === min);
+    }
+    choice = shuffle(diverse, random)[0];
+  }
+  s.seen.push(choice.id);
+  s.creators.push(choice.creator);
+  prepare(s, choice, now);
+}
 export function command(
   s: RoomState,
   guest: string,
@@ -405,40 +466,30 @@ export function command(
         "results",
         "paused",
       );
-      const unseen = candidates.filter(
-        (v) =>
-          !s.seen.includes(v.id) &&
-          (!c.target || c.target === "all" || v.bucket === Number(c.target)),
+      changeChannel(s, candidates, c.target, c.videoId, now, random);
+      s.lastTarget = c.target;
+      break;
+    }
+    case "skip": {
+      if (s.settings.mode !== "browse")
+        throw new Error("Tournament clips are decided by votes.");
+      requirePhase(
+        "ready",
+        "countdown",
+        "playing",
+        "rating",
+        "results",
+        "paused",
       );
-      if (!unseen.length)
-        throw new Error(
-          "No unseen videos remain in this bucket. Choose another duration or replay.",
-        );
-      let diverse = unseen.filter(
-        (v) => !s.creators.slice(-3).includes(v.creator),
-      );
-      if (!diverse.length) diverse = unseen;
-      let choice: Video;
-      if (c.videoId) {
-        choice =
-          diverse.find((v) => v.id === c.videoId) ||
-          unseen.find((v) => v.id === c.videoId)!;
-        if (!choice) throw new Error("That video is not available.");
-      } else {
-        if (s.settings.rule.kind === "max" && s.settings.rule.max === 30) {
-          const buckets = [...new Set(diverse.map((v) => v.bucket))];
-          const bucket = buckets[Math.floor(random() * buckets.length)];
-          diverse = diverse.filter((v) => v.bucket === bucket);
-        }
-        if (random() < 0.2) {
-          const min = Math.min(...diverse.map((v) => v.count || 0));
-          diverse = diverse.filter((v) => (v.count || 0) === min);
-        }
-        choice = shuffle(diverse, random)[0];
+      const r = round();
+      if (member.spectator) throw new Error("Spectators cannot vote to skip.");
+      // Pressing again takes the vote back.
+      const vote = toggledSkips(s, guest);
+      r.skips = vote.skips;
+      if (vote.passes) {
+        changeChannel(s, candidates, s.lastTarget, undefined, now, random);
+        s.notice = "The room voted to skip.";
       }
-      s.seen.push(choice.id);
-      s.creators.push(choice.creator);
-      prepare(s, choice, now);
       break;
     }
     case "replay": {

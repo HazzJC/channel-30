@@ -57,6 +57,8 @@ export type Round = {
   startedAt?: number;
   preparedAt: number;
   retries: number;
+  /** Viewers voting to skip this clip; a majority of the room changes channel. */
+  skips?: string[];
 };
 export type Phase =
   | "lobby"
@@ -96,6 +98,8 @@ export type RoomState = {
   voteDeadline?: number;
   champion?: string;
   seen: string[];
+  /** The host's last channel choice, reused when the room votes to skip. */
+  lastTarget?: string;
   creators: string[];
   ratings: Record<string, Record<string, number>>;
   outbox: RatingEvent[];

@@ -22,6 +22,8 @@ type Props = {
   controls?: ReactNode;
   /** Start private previews as soon as they load. Defaults to on for private views. */
   autoPlay?: boolean;
+  /** Shown over the picture (countdown, rating, ballot) so nothing moves the page. */
+  overlay?: ReactNode;
 };
 // The player switches itself on once this tab has had a tap or click (browsers then
 // allow YouTube to start with sound), or after the person switched it on earlier.
@@ -61,6 +63,7 @@ export function Player({
   privateView,
   controls,
   autoPlay = privateView,
+  overlay,
 }: Props) {
   const host = useRef<HTMLDivElement>(null),
     player = useRef<any>(undefined),
@@ -481,6 +484,7 @@ export function Player({
             <Volume2 size={16} /> Tap for sound
           </button>
         ) : null}
+        {overlay}
         {blocked ? (
           <div className="player-notice">
             <AlertCircle size={18} /> Playback needs your attention.{" "}

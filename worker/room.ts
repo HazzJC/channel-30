@@ -6,6 +6,7 @@ import {
   newRoom,
   join,
   roomView,
+  skipWouldPass,
   tick,
 } from "../shared/game";
 import {
@@ -199,6 +200,8 @@ export class WatchRoom extends DurableObject<Env> {
         }
         const needsPool =
           ["deal", "replace", "next"].includes(c.type) ||
+          // Only the deciding skip vote needs the catalogue.
+          (c.type === "skip" && skipWouldPass(next, a.guestId)) ||
           (c.type === "nominate" && next.settings.format === "favourite");
         const candidates = needsPool
           ? await pool(this.env, next.settings.rule, next.settings.language)

@@ -465,3 +465,47 @@ describe("watching together", () => {
     expect(s.phase).toBe("rating");
   });
 });
+describe("vote to skip", () => {
+  function room(n: number) {
+    const s = setup(n);
+    s.settings.mode = "browse";
+    act(s, "p0", "next", { target: "20" });
+    return s;
+  }
+  it("changes channel once more than half of the room votes, keeping the host's length", () => {
+    const s = room(4),
+      first = s.round!.id;
+    act(s, "p1", "skip", { roundId: first });
+    act(s, "p2", "skip", { roundId: first });
+    expect(s.round!.id).toBe(first); // two of four is not a majority
+    expect(s.round!.skips).toEqual(["p1", "p2"]);
+    act(s, "p3", "skip", { roundId: first });
+    expect(s.round!.id).not.toBe(first);
+    expect(s.round!.video.bucket).toBe(20);
+    expect(s.round!.skips).toBeUndefined();
+    expect(s.notice).toMatch(/voted to skip/);
+  });
+  it("lets a viewer take their vote back, and ignores disconnected people", () => {
+    const s = room(3),
+      first = s.round!.id;
+    act(s, "p1", "skip", { roundId: first });
+    act(s, "p1", "skip", { roundId: first });
+    expect(s.round!.skips).toEqual([]);
+    s.members.find((m) => m.id === "p2")!.connected = false;
+    act(s, "p1", "skip", { roundId: first });
+    expect(s.round!.id).toBe(first); // one of two connected viewers
+    act(s, "p0", "skip", { roundId: first });
+    expect(s.round!.id).not.toBe(first);
+  });
+  it("isn't available in tournaments", () => {
+    const s = setup(2);
+    s.settings.format = "favourite";
+    act(s, "p0", "deal");
+    act(s, "p0", "nominate", { videoId: videos[29].id });
+    act(s, "p1", "nominate", { videoId: videos[9].id });
+    act(s, "p0", "lock");
+    expect(() => act(s, "p1", "skip", { roundId: s.round!.id })).toThrow(
+      /decided by votes/,
+    );
+  });
+});

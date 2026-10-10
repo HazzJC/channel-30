@@ -2158,28 +2158,6 @@ footer::before {
 .broadcast-room > .error {
   margin-bottom: 18px;
 }
-.countdown-stage {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
-  padding: 14px 26px;
-  font-family: var(--display);
-  font-size: 15px;
-  letter-spacing: 0.05em;
-  color: var(--paper);
-  background:
-    repeating-conic-gradient(
-      from 0deg at 50% 50%,
-      rgb(255 255 255 / 0.08) 0 10deg,
-      transparent 10deg 20deg
-    ),
-    var(--grape);
-  border: 3px solid var(--ink);
-  border-radius: 24px;
-  box-shadow: var(--shadow);
-}
 .countdown-burst {
   flex: none;
   width: 116px;
@@ -2620,31 +2598,6 @@ footer::before {
   background: var(--teal);
   animation: pop-in 0.35s var(--boing) both;
 }
-.vote-section {
-  padding: 26px 22px;
-  text-align: center;
-  background: var(--paper);
-  border: 3px solid var(--ink);
-  border-radius: 28px;
-  box-shadow: var(--shadow-lg);
-  animation: pop-in 0.5s var(--boing) both;
-}
-.vote-section h2 {
-  margin: 14px 0 20px;
-  font-size: clamp(26px, 3.6vw, 36px);
-}
-/* Rating strip: docked right under the TV. */
-.rate-strip {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: -4px;
-  padding: 10px 10px 10px 20px;
-  background: var(--paper);
-  border: 3px solid var(--ink);
-  border-radius: 24px;
-  box-shadow: var(--shadow);
-}
 .rate-label {
   flex: none;
   width: 9.5em;
@@ -2660,9 +2613,6 @@ footer::before {
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
-}
-.rate-strip.open .rate-label small {
-  color: var(--teal-deep);
 }
 .rating-buttons {
   flex: 1;
@@ -2683,21 +2633,6 @@ footer::before {
     transform 0.2s var(--boing),
     background 0.15s,
     box-shadow 0.2s var(--boing);
-}
-.rate-strip.open .rating-buttons button {
-  animation: wiggle 0.45s ease-in-out both;
-}
-.rate-strip.open .rating-buttons button:nth-child(2) {
-  animation-delay: 0.06s;
-}
-.rate-strip.open .rating-buttons button:nth-child(3) {
-  animation-delay: 0.12s;
-}
-.rate-strip.open .rating-buttons button:nth-child(4) {
-  animation-delay: 0.18s;
-}
-.rate-strip.open .rating-buttons button:nth-child(5) {
-  animation-delay: 0.24s;
 }
 .rating-buttons button:hover:not(:disabled) {
   background: var(--butter);
@@ -2725,6 +2660,224 @@ footer::before {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.15;
+}
+/* ---------- On-screen overlays ----------
+   Countdown, rating and the tournament ballot sit on the picture itself, so the
+   page never moves when they appear. Sizes follow the screen, not the window. */
+.screen {
+  container-type: inline-size;
+}
+.screen-overlay {
+  position: absolute;
+  z-index: 4;
+  animation: fade-in 0.25s ease-out both;
+}
+.countdown-overlay {
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  pointer-events: none;
+  font-family: var(--display);
+  font-size: clamp(12px, 2.2cqi, 18px);
+  letter-spacing: 0.06em;
+  color: var(--paper);
+  background: rgb(29 20 51 / 0.55);
+}
+.countdown-overlay .countdown-burst {
+  width: clamp(90px, 22cqi, 190px);
+  font-size: clamp(38px, 9cqi, 84px);
+}
+.rate-overlay {
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 34px 16px 14px;
+  background: linear-gradient(transparent, rgb(29 20 51 / 0.88) 42%);
+  animation: rate-rise 0.35s var(--boing) both;
+}
+.rate-overlay .rate-label strong {
+  color: var(--paper);
+}
+.rate-overlay .rate-label small {
+  color: var(--butter);
+}
+.rate-overlay .rating-buttons button {
+  background: var(--paper);
+  animation: wiggle 0.45s ease-in-out both;
+}
+.rate-overlay .rating-buttons button:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.rate-overlay .rating-buttons button:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.rate-overlay .rating-buttons button:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.rate-overlay .rating-buttons button:nth-child(5) {
+  animation-delay: 0.24s;
+}
+.rate-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 8px;
+  font-weight: 700;
+  font-size: 14px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  animation: pop-in 0.35s var(--boing) both;
+}
+.rate-badge .laugh-face {
+  font-size: 22px;
+}
+.rate-badge b {
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--paper);
+  background: var(--grape);
+  border-radius: 999px;
+}
+.ballot-overlay {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 2cqi, 16px);
+  padding: 4% 6%;
+  text-align: center;
+  color: var(--paper);
+  background: rgb(29 20 51 / 0.92);
+}
+.ballot-overlay h2 {
+  font-size: clamp(18px, 4cqi, 36px);
+}
+.ballot-overlay .vote-options {
+  width: 100%;
+  max-width: 760px;
+  gap: clamp(16px, 5cqi, 40px);
+  color: var(--ink);
+}
+.ballot-overlay .vote-options button {
+  min-height: 0;
+  padding: clamp(8px, 2.4cqi, 22px) 12px;
+  gap: clamp(4px, 1.2cqi, 12px);
+}
+.ballot-overlay .vote-options button > span {
+  width: clamp(34px, 8cqi, 64px);
+  height: clamp(34px, 8cqi, 64px);
+  font-size: clamp(18px, 4.4cqi, 34px);
+}
+.ballot-overlay .vote-options button > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: clamp(12px, 2.2cqi, 17px);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ballot-overlay .vs-burst {
+  width: clamp(44px, 10cqi, 82px);
+  font-size: clamp(14px, 3cqi, 28px);
+}
+.ballot-overlay small {
+  font-size: clamp(11px, 1.8cqi, 14px);
+  color: #d8cff0;
+}
+@container (max-width: 560px) {
+  .rate-overlay {
+    padding: 22px 8px 8px;
+  }
+  .rate-overlay .rate-label,
+  .rate-overlay .rating-buttons span,
+  .ballot-overlay .sticker-tag,
+  .ballot-overlay .vs-burst {
+    display: none;
+  }
+  .ballot-overlay .vote-options button {
+    rotate: 0deg;
+    padding: 6px;
+  }
+  .rate-overlay .rating-buttons {
+    gap: 6px;
+  }
+  .rate-overlay .rating-buttons button {
+    padding: 4px 0;
+    border-radius: 12px;
+  }
+  .rate-overlay .laugh-face {
+    font-size: 22px;
+  }
+  .ballot-overlay .vote-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@keyframes rate-rise {
+  from {
+    opacity: 0;
+    translate: 0 40%;
+  }
+}
+/* ---------- Toasts ----------
+   Room notices and errors float above the page instead of pushing the TV down. */
+.room-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, calc(100% - 32px));
+  translate: -50% 0;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 18px;
+  font-weight: 600;
+  background: var(--butter);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  animation: toast-in 0.35s var(--boing) both;
+}
+.toast.error {
+  background: var(--pink-light);
+}
+.toast button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  font-size: 20px;
+  line-height: 1;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 20px;
+    scale: 0.9;
+  }
+}
+.tv-control.skip[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--pink);
 }
 /* On-screen buttons mounted on the TV's side panel. */
 .tv-control {
@@ -2795,11 +2948,44 @@ footer::before {
 .page-room:has(.on-air) {
   max-width: 1760px;
 }
+/* A one-line header while on air, so the whole TV fits below it without scrolling,
+   and so nothing above the TV changes height between phases. */
+.broadcast-room.on-air {
+  padding-top: 10px;
+}
 .broadcast-room.on-air .room-header {
-  margin-bottom: 18px;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.broadcast-room.on-air .room-header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+}
+.broadcast-room.on-air .room-header .sticker-tag {
+  display: none;
 }
 .broadcast-room.on-air .phase-title {
-  font-size: clamp(30px, 3.6vw, 46px);
+  margin-top: 0;
+  overflow: hidden;
+  font-size: clamp(24px, 2.6vw, 34px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.broadcast-room.on-air .room-badges {
+  flex: none;
+  margin-top: 0;
+}
+.broadcast-room.on-air .room-header > .button {
+  flex: none;
+  min-height: 0;
+  padding: 8px 16px;
+  font-size: 15px;
+}
+.broadcast-room.on-air .room-main {
+  gap: 12px;
 }
 .broadcast-room.on-air .room-layout {
   grid-template-columns: minmax(0, 1fr) 300px;
@@ -2808,12 +2994,25 @@ footer::before {
 .broadcast-room.on-air .room-main {
   align-items: center;
 }
+/* The TV adds ~192px of frame around the picture and starts ~180px down the page,
+   so this keeps the whole set, feet included, inside the window. */
 .broadcast-room.on-air .room-main > * {
-  width: min(100%, calc((100vh - 300px) * 1.78 + 182px));
+  width: min(100%, calc((100vh - 390px) * 1.78 + 182px));
 }
-.broadcast-room.on-air .countdown-stage {
-  margin-bottom: 14px;
-  padding-block: 8px;
+body:has(.broadcast-room.on-air) .site-header {
+  padding-block: 8px 2px;
+}
+body:has(.broadcast-room.on-air) .logo {
+  width: 150px;
+}
+@media (max-width: 780px) {
+  .broadcast-room.on-air .room-header,
+  .broadcast-room.on-air .room-header > div {
+    flex-wrap: wrap;
+  }
+  .broadcast-room.on-air .phase-title {
+    flex: 1 0 100%;
+  }
 }
 @media (max-width: 1499px) {
   .broadcast-room.on-air .room-layout {
@@ -2951,9 +3150,6 @@ body.theatre .page {
   width: 82px;
   translate: -50% -50%;
   pointer-events: none;
-}
-.vote-section > .muted {
-  margin-top: 18px;
 }
 .host-controls {
   display: flex;
@@ -4243,10 +4439,6 @@ body.theatre .page {
   .format-options {
     grid-template-columns: 1fr;
   }
-  .countdown-stage {
-    font-size: 12px;
-    padding: 10px 16px;
-  }
   .countdown-burst {
     width: 90px;
     font-size: 38px;
@@ -4366,35 +4558,6 @@ body.theatre .page {
   .surf-controls .button {
     flex: 1;
   }
-  .rate-strip {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    padding: 10px;
-  }
-  .rate-label {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    width: auto;
-    padding: 0 4px;
-  }
-  .rate-label strong {
-    font-size: 18px;
-  }
-  .rating-buttons {
-    gap: 5px;
-  }
-  .rating-buttons button {
-    padding: 6px 1px 5px;
-    border-radius: 13px;
-  }
-  .laugh-face {
-    font-size: 24px;
-  }
-  .rating-buttons span {
-    font-size: 10.5px;
-  }
   .tv-control {
     width: auto;
     padding: 6px 9px;
@@ -4403,8 +4566,15 @@ body.theatre .page {
   .tv-panel:has(.tv-control) .tv-grille {
     display: none;
   }
+  .tv-control.skip {
+    flex-direction: row;
+    gap: 4px;
+  }
+  .tv-control.skip span {
+    display: inline;
+    font-size: 10px;
+  }
   .lobby-card,
-  .vote-section,
   .match-result,
   .champion-card {
     padding: 26px 16px;

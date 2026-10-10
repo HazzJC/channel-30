@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUpRight,
   Check,
@@ -15,6 +16,7 @@ import {
   Wifi,
   Settings2,
   Tv,
+  ThumbsDown,
 } from "lucide-react";
 import { authed, request } from "./api";
 import { revealPlayer } from "./presentation";
@@ -102,7 +104,6 @@ function ConnectedRoom({ id }: { id: string }) {
   useEffect(() => {
     if (!lightsDown) return;
     document.body.classList.add("theatre");
-    revealPlayer(screen.current);
     const exit = (e: KeyboardEvent) => {
       if (e.key === "Escape") setTheatre(false);
     };
@@ -112,13 +113,6 @@ function ConnectedRoom({ id }: { id: string }) {
       window.removeEventListener("keydown", exit);
     };
   }, [lightsDown]);
-  // Bring the TV into view whenever a new clip comes on, unless it already is.
-  useEffect(() => {
-    const el = screen.current;
-    if (!onScreen || !el) return;
-    const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > innerHeight * 0.3) revealPlayer(el);
-  }, [room?.round?.id, onScreen]);
   useEffect(() => {
     if (error) sfx("error");
   }, [error]);
@@ -188,6 +182,15 @@ function ConnectedRoom({ id }: { id: string }) {
     entrantCount = room.members.filter((m) => !m.spectator).length;
   const chosen =
     (selected && room.hand.find((v) => v.id === selected.id)) || selected;
+  // Vote to skip: more than half of the connected viewers changes channel.
+  const skipVoters = room.members
+      .filter((m) => m.connected && !m.spectator)
+      .map((m) => m.id),
+    skipVotes = (round?.skips || []).filter((id) =>
+      skipVoters.includes(id),
+    ).length,
+    skipNeeded = Math.floor(skipVoters.length / 2) + 1,
+    mySkip = !!round?.skips?.includes(guestId);
   const phaseLabel: Record<string, string> = {
     lobby: "Waiting for challengers",
     draft: "Pick your fighter",
@@ -258,28 +261,21 @@ function ConnectedRoom({ id }: { id: string }) {
           {copied ? "Copied!" : "Invite friends"}
         </button>
       </div>
-      {error ? (
-        <div className="error" role="alert">
-          {error}
-          <button onClick={() => setError("")} aria-label="Dismiss error">
-            ×
-          </button>
-        </div>
-      ) : null}
-      {room.notice ? (
-        <p className="notice" role="status">
-          {room.notice}
-        </p>
-      ) : null}
-      {room.phase === "countdown" ? (
-        <div className="countdown-stage" role="status">
-          <span>EVERYBODY IN? HERE WE GO!</span>
-          <Burst className="countdown-burst" key={startDelay}>
-            {startDelay || "GO!"}
-          </Burst>
-          <span>EVERYONE STARTS TOGETHER</span>
-        </div>
-      ) : null}
+      {createPortal(
+        <div className="room-toasts">
+          {error ? (
+            <Toast key={error} tone="error" onClose={() => setError("")}>
+              {error}
+            </Toast>
+          ) : null}
+          {room.notice ? (
+            <Toast key={room.notice + (room.round?.id || "")} tone="notice">
+              {room.notice}
+            </Toast>
+          ) : null}
+        </div>,
+        document.body,
+      )}
       <div className="room-layout">
         <section className="room-main">
           {room.phase === "lobby" ? (
@@ -496,18 +492,18 @@ function ConnectedRoom({ id }: { id: string }) {
           {round && room.phase !== "draft" && room.phase !== "lobby" ? (
             <>
               <div className="screen-anchor" ref={screen} />
-              <div className="section-heading">
-                <h2>
-                  {tournament
-                    ? `Round ${match?.round} · contender ${room.matchClip + 1} of 2`
-                    : "Channel surf"}
-                </h2>
-                <span>
-                  {room.phase === "countdown"
-                    ? `STARTING IN ${startDelay}`
-                    : room.phase.toUpperCase()}
-                </span>
-              </div>
+              {tournament ? (
+                <div className="section-heading">
+                  <h2>
+                    Round {match?.round} · contender {room.matchClip + 1} of 2
+                  </h2>
+                  <span>
+                    {room.phase === "countdown"
+                      ? `STARTING IN ${startDelay}`
+                      : room.phase.toUpperCase()}
+                  </span>
+                </div>
+              ) : null}
               <Player
                 video={round.video}
                 roundId={round.id}
@@ -526,10 +522,38 @@ function ConnectedRoom({ id }: { id: string }) {
                         <span>NEXT</span>
                       </button>
                     ) : null}
+                    {!tournament &&
+                    skipVoters.length > 1 &&
+                    me &&
+                    !me.spectator ? (
+                      <button
+                        className="tv-control skip"
+                        aria-pressed={mySkip}
+                        onClick={() => send("skip", { roundId: round.id })}
+                        aria-label={`Vote to skip: ${skipVotes} of ${skipNeeded} needed`}
+                        title={
+                          mySkip
+                            ? "Take back your skip vote"
+                            : `Skips when ${skipNeeded} of ${skipVoters.length} vote`
+                        }
+                      >
+                        <ThumbsDown size={18} />
+                        <span>
+                          SKIP {skipVotes}/{skipNeeded}
+                        </span>
+                      </button>
+                    ) : null}
                     <button
                       className="tv-control"
                       aria-pressed={theatre}
-                      onClick={() => setTheatre(!theatre)}
+                      onClick={() => {
+                        // The one time the page moves for you: you asked for the big screen.
+                        if (!theatre)
+                          requestAnimationFrame(() =>
+                            revealPlayer(screen.current),
+                          );
+                        setTheatre(!theatre);
+                      }}
                       aria-label="Theatre mode"
                       data-sfx="whoosh"
                       title={
@@ -559,20 +583,84 @@ function ConnectedRoom({ id }: { id: string }) {
                   if (round.expected.includes(guestId))
                     send("failed", { roundId: round.id });
                 }}
+                overlay={
+                  room.phase === "countdown" ? (
+                    <div
+                      className="screen-overlay countdown-overlay"
+                      role="status"
+                    >
+                      <span>EVERYONE STARTS TOGETHER</span>
+                      <Burst className="countdown-burst" key={startDelay}>
+                        {startDelay || "GO!"}
+                      </Burst>
+                    </div>
+                  ) : tournament && room.phase === "voting" && match ? (
+                    <div className="screen-overlay ballot-overlay">
+                      <span className="sticker-tag">
+                        {room.voteAttempt ? "TIEBREAK" : "THE CHOICE IS YOURS"}{" "}
+                        ·{" "}
+                        {Math.max(
+                          0,
+                          Math.ceil(
+                            ((room.voteDeadline || clock) - clock - offset) /
+                              1000,
+                          ),
+                        )}
+                        S LEFT
+                      </span>
+                      <h2>Which clip takes it?</h2>
+                      <div className="vote-options">
+                        {[match.a, match.b!].map((entry, i) => {
+                          const e = room.entries.find((e) => e.id === entry)!;
+                          return (
+                            <button
+                              key={entry}
+                              className={`side-${i ? "b" : "a"} ${room.vote === entry ? "selected" : ""}`}
+                              data-sfx="bonk"
+                              disabled={
+                                ![match.a, match.b!].every((id) =>
+                                  room.matchWatched[guestId]?.includes(id),
+                                )
+                              }
+                              onClick={() =>
+                                send("vote", {
+                                  matchId: match.id,
+                                  choice: entry,
+                                })
+                              }
+                            >
+                              <span>{i === 0 ? "A" : "B"}</span>
+                              <strong>{e.video.title}</strong>
+                              {room.vote === entry ? <Check size={22} /> : null}
+                            </button>
+                          );
+                        })}
+                        <Burst className="vs-burst">VS</Burst>
+                      </div>
+                      <small>
+                        {room.voteCount}/{room.roster.length} votes in · totals
+                        stay hidden
+                      </small>
+                    </div>
+                  ) : !tournament ? (
+                    <RateOverlay
+                      key={round.id}
+                      open={round.ended.includes(guestId)}
+                      mine={room.myRating}
+                      average={
+                        room.phase === "results"
+                          ? room.results.find(
+                              (r) => r.videoId === round.video.id,
+                            )?.average
+                          : undefined
+                      }
+                      onRate={(score) =>
+                        send("rate", { roundId: round.id, score })
+                      }
+                    />
+                  ) : null
+                }
               />
-              {!tournament ? (
-                <RateStrip
-                  open={round.ended.includes(guestId)}
-                  mine={room.myRating}
-                  average={
-                    room.phase === "results"
-                      ? room.results.find((r) => r.videoId === round.video.id)
-                          ?.average
-                      : undefined
-                  }
-                  onRate={(score) => send("rate", { roundId: round.id, score })}
-                />
-              ) : null}
               <div className="clip-heading">
                 <div>
                   <h3>{round.video.title}</h3>
@@ -608,50 +696,6 @@ function ConnectedRoom({ id }: { id: string }) {
                 >
                   Continue without unavailable viewers
                 </button>
-              ) : null}
-              {tournament && room.phase === "voting" && match ? (
-                <div className="vote-section">
-                  <span className="sticker-tag">
-                    {room.voteAttempt ? "TIEBREAK" : "THE CHOICE IS YOURS"} ·{" "}
-                    {Math.max(
-                      0,
-                      Math.ceil(
-                        ((room.voteDeadline || clock) - clock - offset) / 1000,
-                      ),
-                    )}
-                    S LEFT
-                  </span>
-                  <h2>Which clip takes it?</h2>
-                  <div className="vote-options">
-                    {[match.a, match.b!].map((entry, i) => {
-                      const e = room.entries.find((e) => e.id === entry)!;
-                      return (
-                        <button
-                          key={entry}
-                          className={`side-${i ? "b" : "a"} ${room.vote === entry ? "selected" : ""}`}
-                          data-sfx="bonk"
-                          disabled={
-                            ![match.a, match.b!].every((id) =>
-                              room.matchWatched[guestId]?.includes(id),
-                            )
-                          }
-                          onClick={() =>
-                            send("vote", { matchId: match.id, choice: entry })
-                          }
-                        >
-                          <span>{i === 0 ? "A" : "B"}</span>
-                          <strong>{e.video.title}</strong>
-                          {room.vote === entry ? <Check size={22} /> : null}
-                        </button>
-                      );
-                    })}
-                    <Burst className="vs-burst">VS</Burst>
-                  </div>
-                  <p className="muted">
-                    {room.voteCount}/{room.roster.length} votes received. Totals
-                    stay hidden.
-                  </p>
-                </div>
               ) : null}
               {host ? (
                 <div className="host-controls">
@@ -945,7 +989,7 @@ const LAUGHS = [
   ["🤣", "Hilarious"],
 ];
 // Sits right under the TV so rating never needs a scroll; unlocks at the voting point.
-function RateStrip({
+function RateOverlay({
   open,
   mine,
   average,
@@ -956,32 +1000,38 @@ function RateStrip({
   average?: number;
   onRate: (score: number) => void;
 }) {
-  const strip = useRef<HTMLDivElement>(null);
-  // Voting unlocks: chime, and bring the faces into view if the big TV pushed them off.
+  // Once rated, the faces fold into a small badge so the clip stays visible.
+  const [folded, setFolded] = useState(!!mine);
   useEffect(() => {
-    const el = strip.current;
-    if (!open || !el) return;
-    sfx("ding");
-    if (el.getBoundingClientRect().bottom > innerHeight)
-      el.scrollIntoView({
-        block: "nearest",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-      });
+    if (open) sfx("ding");
   }, [open]);
+  if (!open) return null;
+  const chosen = mine ? LAUGHS[mine - 1] : undefined;
+  if (folded && chosen)
+    return (
+      <button
+        className="rate-badge"
+        data-sfx="tick"
+        onClick={() => setFolded(false)}
+        aria-label={`You rated it ${chosen[1]}. Change your rating`}
+      >
+        <i className="laugh-face" aria-hidden="true">
+          {chosen[0]}
+        </i>
+        <span>{chosen[1]}</span>
+        {average !== undefined ? <b>Room {average.toFixed(1)}</b> : null}
+      </button>
+    );
   return (
-    <div className={`rate-strip ${open ? "open" : ""}`} ref={strip}>
+    <div className="screen-overlay rate-overlay">
       <span className="rate-label">
         <strong>How funny?</strong>
         <small>
           {average !== undefined
             ? `Room says ${average.toFixed(1)} / 5`
-            : open
-              ? mine
-                ? "Change it any time"
-                : "Tap a face to rate"
-              : "Unlocks near the end"}
+            : mine
+              ? "Change it any time"
+              : "Tap a face"}
         </small>
       </span>
       <div className="rating-buttons" role="group" aria-label="Rate this clip">
@@ -989,9 +1039,11 @@ function RateStrip({
           <button
             key={label}
             className={mine === i + 1 ? "selected" : ""}
-            disabled={!open}
             data-sfx="pop"
-            onClick={() => onRate(i + 1)}
+            onClick={() => {
+              onRate(i + 1);
+              setFolded(true);
+            }}
             aria-label={`${i + 1} of 5: ${label}`}
             aria-pressed={mine === i + 1}
           >
@@ -1002,6 +1054,41 @@ function RateStrip({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+// Floating message that never shifts the page; notices fade after a few seconds.
+function Toast({
+  tone,
+  children,
+  onClose,
+}: {
+  tone: "error" | "notice";
+  children: React.ReactNode;
+  onClose?: () => void;
+}) {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(
+      () => (onClose ? onClose() : setShown(false)),
+      tone === "error" ? 9000 : 5000,
+    );
+    return () => clearTimeout(t);
+  }, []);
+  if (!shown) return null;
+  return (
+    <div
+      className={`toast ${tone}`}
+      role={tone === "error" ? "alert" : "status"}
+    >
+      <span>{children}</span>
+      <button
+        onClick={() => (onClose ? onClose() : setShown(false))}
+        aria-label="Dismiss"
+        data-sfx="tick"
+      >
+        ×
+      </button>
     </div>
   );
 }
