@@ -40,9 +40,28 @@ function audio() {
       : undefined;
   if (!Ctor) return undefined;
   ctx = new Ctor() as AudioContext;
+  // Warmth comes from the chain: everything is rounded off by a low-pass filter
+  // and sits in a small, soft room echo.
   master = ctx.createGain();
-  master.gain.value = 0.32;
-  master.connect(ctx.destination);
+  master.gain.value = 0.3;
+  const soften = ctx.createBiquadFilter();
+  soften.type = "lowpass";
+  soften.frequency.value = 2600;
+  soften.Q.value = 0.5;
+  const echo = ctx.createDelay(0.5),
+    feedback = ctx.createGain(),
+    wet = ctx.createGain(),
+    damp = ctx.createBiquadFilter();
+  echo.delayTime.value = 0.085;
+  feedback.gain.value = 0.22;
+  wet.gain.value = 0.16;
+  damp.type = "lowpass";
+  damp.frequency.value = 1400;
+  master.connect(soften);
+  soften.connect(ctx.destination);
+  soften.connect(echo);
+  echo.connect(damp).connect(feedback).connect(echo);
+  damp.connect(wet).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const data = noise.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -81,6 +100,7 @@ type Tone = {
   at?: number;
   dur: number;
   vol?: number;
+  attack?: number;
 };
 function tone(a: AudioContext, t0: number, o: Tone) {
   const osc = a.createOscillator(),
@@ -91,11 +111,32 @@ function tone(a: AudioContext, t0: number, o: Tone) {
   osc.frequency.setValueAtTime(o.from, start);
   if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, end);
   g.gain.setValueAtTime(0.0001, start);
-  g.gain.exponentialRampToValueAtTime(o.vol ?? 0.6, start + 0.008);
+  g.gain.exponentialRampToValueAtTime(
+    o.vol ?? 0.4,
+    start + (o.attack ?? 0.012),
+  );
   g.gain.exponentialRampToValueAtTime(0.0001, end);
   osc.connect(g).connect(master!);
   osc.start(start);
   osc.stop(end + 0.02);
+}
+// A soft mallet note: a sine with a quiet octave-below body, like a marimba bar.
+function mallet(
+  a: AudioContext,
+  t0: number,
+  f: number,
+  at = 0,
+  dur = 0.35,
+  vol = 0.3,
+) {
+  tone(a, t0, { from: f, at, dur, vol, attack: 0.008 });
+  tone(a, t0, {
+    from: f / 2,
+    at,
+    dur: dur * 0.8,
+    vol: vol * 0.35,
+    attack: 0.01,
+  });
 }
 function hiss(
   a: AudioContext,
@@ -107,6 +148,7 @@ function hiss(
     to?: number;
     vol?: number;
     q?: number;
+    attack?: number;
   },
 ) {
   const src = a.createBufferSource(),
@@ -115,12 +157,15 @@ function hiss(
     start = t0 + (o.at || 0),
     end = start + o.dur;
   src.buffer = noise!;
-  filter.type = "bandpass";
-  filter.Q.value = o.q ?? 1.2;
+  filter.type = "lowpass";
+  filter.Q.value = o.q ?? 0.7;
   filter.frequency.setValueAtTime(o.from, start);
   if (o.to) filter.frequency.exponentialRampToValueAtTime(o.to, end);
   g.gain.setValueAtTime(0.0001, start);
-  g.gain.exponentialRampToValueAtTime(o.vol ?? 0.5, start + 0.02);
+  g.gain.exponentialRampToValueAtTime(
+    o.vol ?? 0.25,
+    start + (o.attack ?? 0.03),
+  );
   g.gain.exponentialRampToValueAtTime(0.0001, end);
   src.connect(filter).connect(g).connect(master!);
   src.start(start, Math.random() * 0.5);
@@ -128,70 +173,57 @@ function hiss(
 }
 
 const SOUNDS: Record<Sfx, (a: AudioContext, t: number) => void> = {
-  click: (a, t) => tone(a, t, { from: 720, to: 380, dur: 0.06, vol: 0.35 }),
+  // A small wooden "bloop" rather than a sharp click.
+  click: (a, t) =>
+    tone(a, t, { from: 480, to: 300, dur: 0.08, vol: 0.2, attack: 0.006 }),
   tick: (a, t) =>
-    tone(a, t, { type: "triangle", from: 1500, dur: 0.03, vol: 0.18 }),
-  pop: (a, t) => tone(a, t, { from: 400, to: 1100, dur: 0.09, vol: 0.4 }),
+    tone(a, t, { from: 820, dur: 0.04, vol: 0.08, attack: 0.004 }),
+  pop: (a, t) => tone(a, t, { from: 330, to: 620, dur: 0.12, vol: 0.24 }),
   channel: (a, t) => {
-    hiss(a, t, { dur: 0.22, from: 2500, vol: 0.35, q: 0.4 });
-    tone(a, t, {
-      type: "square",
-      from: 160,
-      to: 90,
-      at: 0.18,
-      dur: 0.05,
-      vol: 0.2,
-    });
+    hiss(a, t, { dur: 0.2, from: 1300, to: 600, vol: 0.14 });
+    tone(a, t, { from: 130, to: 75, at: 0.15, dur: 0.12, vol: 0.22 });
   },
-  beep: (a, t) =>
-    tone(a, t, { type: "square", from: 660, dur: 0.12, vol: 0.22 }),
-  go: (a, t) => {
-    tone(a, t, { type: "square", from: 990, dur: 0.28, vol: 0.22 });
-    tone(a, t, { type: "triangle", from: 1485, dur: 0.28, vol: 0.18 });
-  },
+  beep: (a, t) => mallet(a, t, 523, 0, 0.3, 0.26),
+  go: (a, t) =>
+    [523, 659, 784].forEach((f, i) => mallet(a, t, f, i * 0.025, 0.55, 0.18)),
   ding: (a, t) => {
-    tone(a, t, { from: 1320, dur: 0.7, vol: 0.4 });
-    tone(a, t, { from: 1980, dur: 0.45, vol: 0.18 });
+    tone(a, t, { from: 784, dur: 1.1, vol: 0.26, attack: 0.006 });
+    tone(a, t, { from: 1568, dur: 0.5, vol: 0.05, attack: 0.006 });
   },
-  whoosh: (a, t) => hiss(a, t, { dur: 0.32, from: 350, to: 3200, vol: 0.4 }),
+  whoosh: (a, t) =>
+    hiss(a, t, { dur: 0.45, from: 400, to: 1800, vol: 0.8, attack: 0.16 }),
   fanfare: (a, t) =>
-    [523, 659, 784, 1047].forEach((f, i) =>
-      tone(a, t, {
-        type: "triangle",
-        from: f,
-        at: i * 0.12,
-        dur: i === 3 ? 0.55 : 0.14,
-        vol: 0.4,
-      }),
+    [392, 494, 587, 784].forEach((f, i) =>
+      mallet(a, t, f, i * 0.13, i === 3 ? 0.9 : 0.26, 0.24),
     ),
   bonk: (a, t) => {
-    tone(a, t, { from: 210, to: 60, dur: 0.28, vol: 0.9 });
-    hiss(a, t, { dur: 0.06, from: 1800, vol: 0.6, q: 2 });
+    tone(a, t, { from: 170, to: 55, dur: 0.32, vol: 0.5, attack: 0.005 });
+    hiss(a, t, { dur: 0.05, from: 900, vol: 0.18, attack: 0.004 });
   },
   boing: (a, t) => {
     const osc = a.createOscillator(),
       wob = a.createOscillator(),
       depth = a.createGain(),
       g = a.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(260, t);
-    osc.frequency.exponentialRampToValueAtTime(520, t + 0.45);
-    wob.frequency.value = 14;
-    depth.gain.setValueAtTime(60, t);
-    depth.gain.exponentialRampToValueAtTime(4, t + 0.45);
+    osc.frequency.setValueAtTime(200, t);
+    osc.frequency.exponentialRampToValueAtTime(400, t + 0.5);
+    wob.frequency.value = 11;
+    depth.gain.setValueAtTime(36, t);
+    depth.gain.exponentialRampToValueAtTime(3, t + 0.5);
     wob.connect(depth).connect(osc.frequency);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    g.gain.exponentialRampToValueAtTime(0.28, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
     osc.connect(g).connect(master!);
     [osc, wob].forEach((o) => {
       o.start(t);
-      o.stop(t + 0.52);
+      o.stop(t + 0.57);
     });
   },
+  // A gentle "uh-oh" instead of a buzzer.
   error: (a, t) => {
-    tone(a, t, { type: "square", from: 220, dur: 0.12, vol: 0.18 });
-    tone(a, t, { type: "square", from: 165, at: 0.13, dur: 0.18, vol: 0.18 });
+    mallet(a, t, 392, 0, 0.22, 0.22);
+    mallet(a, t, 311, 0.16, 0.34, 0.22);
   },
 };
 
