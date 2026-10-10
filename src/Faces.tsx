@@ -83,6 +83,78 @@ function Face({ level }: { level: number }) {
   }
 }
 
+// The shared little TV body; the screen content is passed in.
+function TvHead({
+  body,
+  tilt,
+  dim,
+  children,
+}: {
+  body: string;
+  tilt?: number;
+  dim?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <g
+      transform={tilt ? `rotate(${tilt} 32 36)` : undefined}
+      opacity={dim ? 0.55 : undefined}
+    >
+      <path
+        d="M27 15L19 5M37 15l8-11"
+        stroke={INK}
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+      <circle
+        cx="19"
+        cy="5"
+        r="3.2"
+        fill={TONGUE}
+        stroke={INK}
+        strokeWidth="2"
+      />
+      <circle
+        cx="45"
+        cy="4"
+        r="3.2"
+        fill="#ffd23f"
+        stroke={INK}
+        strokeWidth="2"
+      />
+      <path
+        d="M24 16a8 6 0 0 1 16 0z"
+        fill="#7c4ddb"
+        stroke={INK}
+        strokeWidth="2"
+      />
+      <path d="M13 56l-2 6h8l-.5-6zM51 56l2 6h-8l.5-6z" fill={INK} />
+      <rect
+        x="4"
+        y="15"
+        width="56"
+        height="43"
+        rx="13"
+        fill={dim ? "#c9c3d9" : body}
+        stroke={INK}
+        strokeWidth="3"
+      />
+      <rect
+        x="11"
+        y="18.5"
+        width="26"
+        height="2.6"
+        rx="1.3"
+        fill="#fff"
+        opacity=".45"
+      />
+      <rect x="9.5" y="22" width="45" height="32" rx="9" fill={INK} />
+      <rect x="12" y="24.5" width="40" height="27" rx="7" fill={SCREEN} />
+      {children}
+    </g>
+  );
+}
+
 export function LaughFace({
   level,
   className = "",
@@ -96,59 +168,57 @@ export function LaughFace({
       viewBox="0 0 64 64"
       aria-hidden="true"
     >
-      <g transform={level === 5 ? "rotate(-8 32 36)" : undefined}>
-        <path
-          d="M27 15L19 5M37 15l8-11"
-          stroke={INK}
-          strokeWidth="2.6"
-          strokeLinecap="round"
-        />
-        <circle
-          cx="19"
-          cy="5"
-          r="3.2"
-          fill={TONGUE}
-          stroke={INK}
-          strokeWidth="2"
-        />
-        <circle
-          cx="45"
-          cy="4"
-          r="3.2"
-          fill="#ffd23f"
-          stroke={INK}
-          strokeWidth="2"
-        />
-        <path
-          d="M24 16a8 6 0 0 1 16 0z"
-          fill="#7c4ddb"
-          stroke={INK}
-          strokeWidth="2"
-        />
-        <path d="M13 56l-2 6h8l-.5-6zM51 56l2 6h-8l.5-6z" fill={INK} />
-        <rect
-          x="4"
-          y="15"
-          width="56"
-          height="43"
-          rx="13"
-          fill={BODY[level - 1]}
-          stroke={INK}
-          strokeWidth="3"
-        />
-        <rect
-          x="11"
-          y="18.5"
-          width="26"
-          height="2.6"
-          rx="1.3"
-          fill="#fff"
-          opacity=".45"
-        />
-        <rect x="9.5" y="22" width="45" height="32" rx="9" fill={INK} />
-        <rect x="12" y="24.5" width="40" height="27" rx="7" fill={SCREEN} />
+      <TvHead body={BODY[level - 1]} tilt={level === 5 ? -8 : undefined}>
         <Face level={level} />
-      </g>
+      </TvHead>
+    </svg>
+  );
+}
+
+// A player's own TV mascot: a colour that sticks to them, their initial on screen,
+// and a sleepy grey set while they're disconnected.
+const PLAYER_COLOURS = [
+  "#ff7a2f",
+  "#19b3a6",
+  "#7c4ddb",
+  "#ffd23f",
+  "#ff6fae",
+  "#7fd3ff",
+  "#8de36b",
+];
+export function playerColour(id: string) {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PLAYER_COLOURS[h % PLAYER_COLOURS.length];
+}
+export function PlayerTv({
+  id,
+  name,
+  offline,
+}: {
+  id: string;
+  name: string;
+  offline?: boolean;
+}) {
+  const initial = [...name.trim()][0]?.toUpperCase() || "?";
+  return (
+    <svg className="player-tv" viewBox="0 0 64 64" aria-hidden="true">
+      <TvHead body={playerColour(id)} dim={offline}>
+        {offline ? (
+          <text x="32" y="44" textAnchor="middle" className="player-tv-zzz">
+            zzz
+          </text>
+        ) : (
+          <text
+            x="32"
+            y="46.5"
+            textAnchor="middle"
+            className="player-tv-initial"
+          >
+            {initial}
+          </text>
+        )}
+      </TvHead>
     </svg>
   );
 }

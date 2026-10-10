@@ -21,6 +21,8 @@
   --sky: #7fd3ff;
   --lime: #8de36b;
   --muted: #5e5476;
+  /* Destructive actions: dark enough for 4.5:1 with white text or on paper. */
+  --danger: #b3400b;
   --shadow-sm: 3px 3px 0 var(--ink);
   --shadow: 5px 5px 0 var(--ink);
   --shadow-lg: 8px 8px 0 var(--ink);
@@ -2146,6 +2148,9 @@ footer::before {
   font-family: var(--display);
   color: var(--grape);
 }
+.stack-list button[aria-pressed="true"] .stack-number {
+  color: var(--ink);
+}
 .stack-list strong {
   overflow: hidden;
   font-size: 14px;
@@ -2803,6 +2808,11 @@ footer::before {
   color: var(--paper);
   background: rgb(29 20 51 / 0.55);
 }
+.countdown-overlay > span {
+  padding: 3px 14px;
+  background: rgb(29 20 51 / 0.9);
+  border-radius: 999px;
+}
 .countdown-overlay .countdown-burst {
   width: clamp(90px, 22cqi, 190px);
   font-size: clamp(38px, 9cqi, 84px);
@@ -2878,6 +2888,9 @@ footer::before {
   text-align: center;
   color: var(--paper);
   background: rgb(29 20 51 / 0.92);
+}
+.ballot-overlay .sticker-tag {
+  color: var(--ink);
 }
 .ballot-overlay h2 {
   font-size: clamp(18px, 4cqi, 36px);
@@ -2979,10 +2992,14 @@ footer::before {
   border: 3px solid var(--paper);
   border-radius: 999px;
 }
+/* Text over a live picture gets its own solid backing so contrast never depends
+   on what's on screen. */
 .tune-in small {
+  padding: 2px 12px;
   font-size: clamp(13px, 1.8cqi, 17px);
   font-weight: 600;
-  text-shadow: 0 2px 0 var(--ink);
+  background: rgb(29 20 51 / 0.9);
+  border-radius: 999px;
 }
 .tune-in:disabled {
   cursor: wait;
@@ -3412,28 +3429,117 @@ body.theatre .page {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 0;
+  margin: 0 -8px;
+  padding: 7px 8px;
   border-bottom: 2px dashed rgb(29 20 51 / 0.2);
+  border-radius: 14px;
+  animation: pop-in 0.4s var(--boing) both;
+  transition: background 0.15s;
+}
+.member:hover {
+  background: var(--cream);
+}
+.member:hover .player-tv {
+  animation: wiggle 0.5s ease-in-out;
 }
 .member > div {
   flex: 1;
   min-width: 0;
 }
 .member strong {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 400;
+}
+.member-name {
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
+  font-family: var(--display);
+  font-size: 17px;
+  line-height: 1.2;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.member small {
-  font-size: 13px;
+.member-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  font-family: var(--display);
+  font-size: 11px;
+  font-style: normal;
+  letter-spacing: 0.05em;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+}
+.member-tag.you {
+  color: var(--ink);
+  background: var(--butter);
+}
+.member-tag.host {
+  color: var(--paper);
+  background: var(--grape);
+}
+.member-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 1px 9px 1px 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+.member-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.member-status.done {
+  color: #0a5f57;
+  background: var(--teal-light);
+}
+.member-status.busy {
+  color: #7a3a00;
+  background: var(--cream-deep);
+}
+.member-status.busy::before {
+  animation: led-blink 1s steps(2) infinite;
+}
+.member-status.skip {
+  color: #8a1d52;
+  background: var(--pink-light);
+}
+.member-status.away {
+  color: #8a1d52;
+  background: #ffe3ee;
+}
+.member-status.quiet {
+  color: var(--muted);
+  background: rgb(29 20 51 / 0.06);
+}
+.member.away .member-name {
   color: var(--muted);
 }
-.member > svg {
+.player-tv {
   flex: none;
-  color: var(--tangerine-deep);
+  width: 46px;
+  height: 46px;
+  overflow: visible;
+}
+.player-tv-initial {
+  font-family: var(--display);
+  font-size: 22px;
+  fill: var(--ink);
+}
+.player-tv-zzz {
+  font-family: var(--display);
+  font-size: 13px;
+  fill: var(--muted);
 }
 .member-avatar {
   display: grid;
@@ -4027,7 +4133,7 @@ body.theatre .page {
 }
 .reason-chip:hover:not(:disabled) {
   color: #fff;
-  background: var(--tangerine-deep);
+  background: var(--danger);
   transform: rotate(-3deg);
 }
 .reason-chip:disabled {
@@ -4217,7 +4323,7 @@ body.theatre .page {
   gap: 8px;
 }
 .text-button.danger {
-  color: var(--tangerine-deep);
+  color: var(--danger);
 }
 
 /* ---------- Motion ---------- */

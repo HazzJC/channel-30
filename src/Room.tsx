@@ -25,7 +25,7 @@ import { LengthRange } from "./LengthRange";
 import { useRoom } from "./useRoom";
 import { Burst } from "./Brand";
 import { sfx } from "./sound";
-import { RateOverlay } from "./Faces";
+import { PlayerTv, RateOverlay } from "./Faces";
 import { JoinRoom } from "./Setup";
 import { Player } from "./Player";
 import { Submit, Report } from "./Catalogue";
@@ -212,6 +212,31 @@ function ConnectedRoom({ id }: { id: string }) {
     entrantCount = room.members.filter((m) => !m.spectator).length;
   const chosen =
     (selected && room.hand.find((v) => v.id === selected.id)) || selected;
+  // What each person is up to, shown as a chip under their name.
+  const memberStatus = (m: (typeof room.members)[number]) => {
+    const r = room.round,
+      watching = r && room.phase !== "lobby" && room.phase !== "draft";
+    if (m.spectator) return { label: "Spectating", tone: "quiet" };
+    if (!m.connected) return { label: "Disconnected", tone: "away" };
+    if (watching && r.skips?.includes(m.id))
+      return { label: "Wants to skip", tone: "skip" };
+    if (room.phase === "draft")
+      return room.picked.includes(m.id)
+        ? { label: "Pick locked in", tone: "done" }
+        : { label: "Choosing…", tone: "busy" };
+    if (watching && !r.expected.includes(m.id))
+      return { label: "Joins the next clip", tone: "quiet" };
+    if (room.phase === "ready")
+      return r?.ready.includes(m.id)
+        ? { label: "Tuned in", tone: "done" }
+        : { label: "Tuning in…", tone: "busy" };
+    if (watching && r.ended.includes(m.id))
+      return { label: "Watched it", tone: "done" };
+    if (room.phase === "countdown" || room.phase === "playing")
+      return { label: "Watching", tone: "busy" };
+    if (room.phase === "voting") return { label: "Voting", tone: "busy" };
+    return { label: "Here for the laughs", tone: "quiet" };
+  };
   // Vote to skip: more than half of the connected viewers changes channel.
   const skipVoters = room.members
       .filter((m) => m.connected && !m.spectator)
@@ -875,47 +900,46 @@ function ConnectedRoom({ id }: { id: string }) {
               <h3>The players</h3>
               <Users size={17} />
             </div>
-            {room.members.map((m, i) => (
-              <div className="member" key={m.id}>
-                <span className={`member-avatar color-${i % 4}`}>
-                  {m.name.slice(0, 1).toUpperCase()}
-                </span>
-                <div>
-                  <strong>
-                    {m.name}
-                    {m.id === guestId ? " (you)" : ""}
-                  </strong>
-                  <small>
-                    {m.spectator
-                      ? "Spectating"
-                      : room.picked.includes(m.id)
-                        ? "Pick confirmed"
-                        : m.connected
-                          ? "Here for the laughs"
-                          : "Disconnected"}
-                  </small>
+            {room.members.map((m) => {
+              const status = memberStatus(m);
+              return (
+                <div
+                  className={`member ${m.connected ? "" : "away"}`}
+                  key={m.id}
+                >
+                  <PlayerTv id={m.id} name={m.name} offline={!m.connected} />
+                  <div>
+                    <strong>
+                      <span className="member-name">{m.name}</span>
+                      {m.id === guestId ? (
+                        <em className="member-tag you">YOU</em>
+                      ) : null}
+                      {m.id === room.host ? (
+                        <em className="member-tag host">
+                          <Crown size={11} /> HOST
+                        </em>
+                      ) : null}
+                    </strong>
+                    <span className={`member-status ${status.tone}`}>
+                      {status.label}
+                    </span>
+                  </div>
+                  {host &&
+                  m.id !== guestId &&
+                  !m.spectator &&
+                  ["lobby", "draft"].includes(room.phase) ? (
+                    <button
+                      className="member-remove"
+                      aria-label={`Move ${m.name} to spectators`}
+                      title="Move to spectators"
+                      onClick={() => send("spectate", { memberId: m.id })}
+                    >
+                      −
+                    </button>
+                  ) : null}
                 </div>
-                {m.id === room.host ? (
-                  <Crown size={16} />
-                ) : room.picked.includes(m.id) ? (
-                  <Check size={16} />
-                ) : (
-                  <i className={m.connected ? "online-dot" : "offline-dot"} />
-                )}
-                {host &&
-                m.id !== guestId &&
-                !m.spectator &&
-                ["lobby", "draft"].includes(room.phase) ? (
-                  <button
-                    className="member-remove"
-                    aria-label={`Move ${m.name} to spectators`}
-                    onClick={() => send("spectate", { memberId: m.id })}
-                  >
-                    −
-                  </button>
-                ) : null}
-              </div>
-            ))}
+              );
+            })}
             <button className="text-button" data-sfx="pop" onClick={copy}>
               <LinkIcon size={15} />
               Copy invite link
