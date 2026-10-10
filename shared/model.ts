@@ -271,11 +271,10 @@ export function shuffle<T>(items: readonly T[], random = Math.random): T[] {
   return out;
 }
 export function ruleLabel(r: LengthRule) {
-  return r.kind === "exact"
-    ? `${r.max}s bucket`
-    : r.kind === "max"
-      ? `Up to ${r.max}s`
-      : `${r.min}–${r.max}s`;
+  const min = r.kind === "max" ? 1 : r.min;
+  if (r.kind === "exact") return `Exactly ${r.max}s`;
+  if (min === 1) return r.max === 30 ? "Any length" : `Up to ${r.max}s`;
+  return `${min}–${r.max}s`;
 }
 export function rank(sum: number, count: number) {
   return (sum + 30) / (count + 10);

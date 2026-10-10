@@ -400,3 +400,68 @@ describe("watchparty lifecycle", () => {
     expect(s.closed).toBe(true);
   });
 });
+describe("watching together", () => {
+  function browse(n = 3) {
+    const s = setup(n);
+    s.settings.mode = "browse";
+    act(s, "p0", "next", { videoId: videos[19].id });
+    return s;
+  }
+  it("counts down by itself once every viewer's player is ready", () => {
+    const s = browse(),
+      now = Date.now(),
+      roundId = s.round!.id;
+    act(s, "p1", "ready", { roundId }, now);
+    act(s, "p2", "ready", { roundId }, now);
+    expect(s.phase).toBe("ready");
+    act(s, "p0", "ready", { roundId }, now + 500);
+    expect(s.phase).toBe("countdown");
+    expect(s.round!.startedAt).toBe(now + 3500);
+    // A late host click is harmless.
+    act(s, "p0", "start", { roundId }, now + 600);
+    expect(s.round!.startedAt).toBe(now + 3500);
+  });
+  it("brings someone who joins while the clip loads into the same viewing", () => {
+    const s = browse(2),
+      roundId = s.round!.id;
+    join(s, "p9", "Late");
+    expect(s.round!.expected).toContain("p9");
+    for (const id of ["p0", "p1"]) act(s, id, "ready", { roundId });
+    expect(s.phase).toBe("ready");
+    act(s, "p9", "ready", { roundId });
+    expect(s.phase).toBe("countdown");
+  });
+  it("stops waiting for a viewer who has been disconnected for ten seconds", () => {
+    const s = browse(),
+      now = Date.now(),
+      roundId = s.round!.id;
+    act(s, "p0", "ready", { roundId }, now);
+    act(s, "p1", "ready", { roundId }, now);
+    const gone = s.members.find((m) => m.id === "p2")!;
+    gone.connected = false;
+    gone.disconnectedAt = now;
+    tick(s, now + 9000);
+    expect(s.phase).toBe("ready");
+    tick(s, now + 10000);
+    expect(s.round!.expected).toEqual(["p0", "p1"]);
+    expect(s.phase).toBe("countdown");
+    const end = s.round!.startedAt! + votingTime(20) * 1000;
+    act(s, "p0", "ended", { roundId }, end);
+    act(s, "p1", "ended", { roundId }, end);
+    expect(s.phase).toBe("rating");
+  });
+  it("finishes a clip without a viewer who dropped out mid-playback", () => {
+    const s = browse(),
+      now = Date.now(),
+      roundId = s.round!.id;
+    for (const id of ["p0", "p1", "p2"]) act(s, id, "ready", { roundId }, now);
+    const end = s.round!.startedAt! + votingTime(20) * 1000;
+    act(s, "p0", "ended", { roundId }, end);
+    act(s, "p1", "ended", { roundId }, end);
+    const gone = s.members.find((m) => m.id === "p2")!;
+    gone.connected = false;
+    gone.disconnectedAt = end;
+    tick(s, end + 10000);
+    expect(s.phase).toBe("rating");
+  });
+});

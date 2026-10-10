@@ -1,5 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
-import { command, newRoom, join, roomView, tick } from "../shared/game";
+import {
+  absentSince,
+  command,
+  DROP_ABSENT_AFTER,
+  newRoom,
+  join,
+  roomView,
+  tick,
+} from "../shared/game";
 import {
   validateSettings,
   eligible,
@@ -41,6 +49,12 @@ export class WatchRoom extends DurableObject<Env> {
       s.members.some((m) => m.connected && !m.spectator)
     )
       times.push(host.disconnectedAt + 30001);
+    // Wake up to stop waiting for viewers who dropped out mid-round.
+    if (s.round && ["ready", "playing", "rating"].includes(s.phase))
+      for (const id of s.round.expected) {
+        const since = absentSince(s, id);
+        if (since !== undefined) times.push(since + DROP_ABSENT_AFTER + 1);
+      }
     if (s.outbox.length) times.push(Date.now() + 5000);
     await this.ctx.storage.setAlarm(
       Math.max(Date.now() + 100, Math.min(...times)),

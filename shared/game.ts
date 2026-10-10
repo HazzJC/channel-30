@@ -55,13 +55,53 @@ export function join(s: RoomState, id: string, name: string, now = Date.now()) {
   }
   if (s.members.length >= s.settings.maxPlayers)
     throw new Error("This room is full.");
+  const spectator = s.settings.mode === "tournament" && s.phase !== "lobby";
   s.members.push({
     id,
     name: name.trim().slice(0, 24) || "Guest",
     joinedAt: now,
     connected: true,
-    spectator: s.settings.mode === "tournament" && s.phase !== "lobby",
+    spectator,
   });
+  // Someone arriving while the room loads the next clip watches it with everyone.
+  if (!spectator && s.phase === "ready" && s.round) s.round.expected.push(id);
+}
+// Viewers who have been disconnected this long stop holding up the room.
+export const DROP_ABSENT_AFTER = 10000;
+// Everyone's player is loaded: count down together, no host click needed.
+function startIfReady(s: RoomState, now: number) {
+  const r = s.round;
+  if (
+    s.phase !== "ready" ||
+    !r?.expected.length ||
+    r.expected.some((id) => !r.ready.includes(id))
+  )
+    return;
+  r.startedAt = now + 3000;
+  s.phase = "countdown";
+}
+export function absentSince(s: RoomState, id: string) {
+  const m = s.members.find((m) => m.id === id);
+  return m && !m.connected && m.disconnectedAt ? m.disconnectedAt : undefined;
+}
+function dropAbsent(s: RoomState, now: number) {
+  const r = s.round;
+  if (!r || !["ready", "playing", "rating"].includes(s.phase)) return;
+  const keep = r.expected.filter((id) => {
+    const since = absentSince(s, id);
+    return since === undefined || now - since < DROP_ABSENT_AFTER;
+  });
+  if (!keep.length || keep.length === r.expected.length) return;
+  r.expected = keep;
+  s.notice = "Carrying on without a disconnected viewer.";
+  if (s.phase === "ready") startIfReady(s, now);
+  else if (s.phase === "playing" && keep.every((id) => r.ended.includes(id)))
+    completePlayback(s, now);
+  else if (
+    s.phase === "rating" &&
+    keep.every((id) => s.ratings[r.video.id]?.[id])
+  )
+    s.phase = "results";
 }
 export function prepare(s: RoomState, v: Video, now: number, retries = 0) {
   s.round = {
@@ -189,6 +229,7 @@ export function tick(s: RoomState, now = Date.now(), random = Math.random) {
     s.phase = "playing";
   if (s.phase === "voting" && s.voteDeadline && now >= s.voteDeadline)
     resolveVote(s, now, random);
+  dropAbsent(s, now);
   const host = s.members.find((m) => m.id === s.host);
   if (
     host &&
@@ -412,12 +453,15 @@ export function command(
       const r = round();
       if (r.expected.includes(guest) && !r.ready.includes(guest))
         r.ready.push(guest);
+      startIfReady(s, now);
       break;
     }
     case "start": {
       host();
-      requirePhase("ready");
       const r = round();
+      // The last viewer to ready up usually starts the countdown already.
+      if (s.phase === "countdown") break;
+      requirePhase("ready");
       if (!r.expected.length || r.expected.some((id) => !r.ready.includes(id)))
         throw new Error(
           "Wait for players to ready up, or continue without those who are unavailable.",
@@ -468,6 +512,7 @@ export function command(
       );
       if (!r.expected.length)
         throw new Error("At least one viewer must complete playback.");
+      if (s.phase === "ready") startIfReady(s, now);
       if (s.phase === "playing" || s.phase === "paused")
         completePlayback(s, now);
       break;

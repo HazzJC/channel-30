@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { DEFAULT_SETTINGS, ruleLabel, type Settings } from "../shared/model";
 import { authed, createRoom, navigate, request } from "./api";
+import { LengthRange } from "./LengthRange";
 export function Challenge({ onToken }: { onToken: (token: string) => void }) {
   const div = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -149,56 +150,10 @@ export function RoomSetup({
             </button>
           </div>
         ) : null}
-        <div className="form-row">
-          <label>
-            Length rule
-            <select
-              value={r.kind}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  rule: { kind: e.target.value as any, min: 1, max: r.max },
-                })
-              }
-            >
-              <option value="max">Up to a limit</option>
-              <option value="range">Between two lengths</option>
-              <option value="exact">Exact rounded bucket</option>
-            </select>
-          </label>
-          {r.kind === "range" ? (
-            <label>
-              From
-              <input
-                type="number"
-                min={1}
-                max={r.max}
-                value={r.min}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    rule: { ...r, min: Number(e.target.value) },
-                  })
-                }
-              />
-            </label>
-          ) : null}
-          <label>
-            {r.kind === "range" ? "To" : "Seconds"}
-            <input
-              type="number"
-              min={r.min}
-              max={30}
-              value={r.max}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  rule: { ...r, max: Number(e.target.value) },
-                })
-              }
-            />
-          </label>
-        </div>
+        <LengthRange
+          rule={r}
+          onChange={(rule) => setSettings({ ...settings, rule })}
+        />
         <div className="form-row">
           <label>
             Room size

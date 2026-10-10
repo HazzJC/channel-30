@@ -520,6 +520,35 @@ label {
   background: var(--butter);
   box-shadow: inset 0 0 0 3px var(--ink);
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sound-toggle {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 0.2s var(--boing),
+    background 0.15s;
+}
+.sound-toggle:hover {
+  transform: rotate(-10deg) scale(1.06);
+}
+.sound-toggle:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.sound-toggle[aria-pressed="true"] {
+  background: var(--teal-light);
+}
 .demo-banner {
   width: calc(100% - 48px);
   max-width: var(--page);
@@ -1307,6 +1336,28 @@ footer::before {
   background: var(--butter);
   border: 3px solid var(--ink);
   border-radius: 999px;
+}
+.sound-chip {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-family: var(--display);
+  font-size: 15px;
+  background: var(--butter);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  animation:
+    pop-in 0.45s var(--boing) both,
+    chip-nudge 2.4s 1s ease-in-out infinite;
+}
+.sound-chip:hover {
+  background: var(--paper);
 }
 .player-notice button {
   padding: 0;
@@ -2232,6 +2283,187 @@ footer::before {
   border: 3px solid var(--ink);
   border-radius: 18px;
 }
+/* ---------- Length range slider ---------- */
+.length-range {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 18px 0 4px;
+  padding: 14px 16px 12px;
+  text-align: left;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+}
+.room-config .length-range {
+  margin: 0;
+  background: var(--paper);
+}
+.length-range legend {
+  float: left;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.length-range legend + * {
+  clear: both;
+}
+.length-range output {
+  padding: 2px 12px;
+  font-family: var(--display);
+  font-size: 17px;
+  color: var(--paper);
+  background: var(--grape);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+}
+.range-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.range-presets button {
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  transition:
+    transform 0.18s var(--boing),
+    background 0.15s,
+    box-shadow 0.18s var(--boing);
+}
+.range-presets button:hover {
+  transform: translateY(-2px) rotate(-2deg);
+}
+.range-presets button.selected {
+  background: var(--butter);
+  box-shadow: var(--shadow-sm);
+}
+.range-track {
+  position: relative;
+  height: 44px;
+  margin: 10px 12px 0;
+}
+.range-track::before,
+.range-track::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 14px;
+  translate: 0 -50%;
+  border-radius: 999px;
+}
+.range-track::before {
+  left: -12px;
+  right: -12px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+}
+.range-track::after {
+  left: var(--lo);
+  width: calc(var(--hi) - var(--lo));
+  min-width: 0;
+  height: 8px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--tangerine) 0 6px,
+    var(--butter) 6px 12px
+  );
+  outline: 3px solid var(--ink);
+}
+.range-track input {
+  position: absolute;
+  inset: 0 -12px;
+  z-index: 1;
+  width: calc(100% + 24px);
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+}
+.range-track input.on-top {
+  z-index: 2;
+}
+.range-track input:focus {
+  box-shadow: none;
+}
+.range-track input::-webkit-slider-runnable-track {
+  background: none;
+  border: 0;
+}
+.range-track input::-moz-range-track {
+  background: none;
+  border: 0;
+}
+.range-track input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 34px;
+  pointer-events: auto;
+  cursor: grab;
+  background: var(--tangerine);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s var(--boing);
+}
+.range-track input::-moz-range-thumb {
+  width: 20px;
+  height: 28px;
+  pointer-events: auto;
+  cursor: grab;
+  background: var(--tangerine);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.range-track input:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+.range-track input:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.12) rotate(-6deg);
+}
+.range-track input:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid var(--grape);
+  outline-offset: 2px;
+}
+.range-track input:focus-visible::-moz-range-thumb {
+  outline: 3px solid var(--grape);
+  outline-offset: 2px;
+}
+.range-scale {
+  position: relative;
+  height: 18px;
+  margin: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.range-scale span {
+  position: absolute;
+  translate: -50% 0;
+}
+.range-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
 .clip-heading {
   display: flex;
   align-items: flex-start;
@@ -2367,6 +2599,26 @@ footer::before {
   background: var(--paper);
   border: 2.5px dashed var(--ink);
   border-radius: 16px;
+}
+.playback-actions:has(.ready-dots) {
+  justify-content: flex-start;
+}
+.ready-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ready-dots i {
+  width: 16px;
+  height: 16px;
+  background: var(--cream-deep);
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.ready-dots i.on {
+  background: var(--teal);
+  animation: pop-in 0.35s var(--boing) both;
 }
 .vote-section {
   padding: 26px 22px;
@@ -2538,7 +2790,42 @@ footer::before {
 .channel-settings .checkbox {
   margin: 0;
 }
-/* Theatre mode: lights down, TV as big as the viewport allows. */
+/* On air: while a clip is on screen the TV grows to fill the window. Its height is
+   capped so the whole set, plus the heading above and hint below, fits on screen. */
+.page-room:has(.on-air) {
+  max-width: 1760px;
+}
+.broadcast-room.on-air .room-header {
+  margin-bottom: 18px;
+}
+.broadcast-room.on-air .phase-title {
+  font-size: clamp(30px, 3.6vw, 46px);
+}
+.broadcast-room.on-air .room-layout {
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+}
+.broadcast-room.on-air .room-main {
+  align-items: center;
+}
+.broadcast-room.on-air .room-main > * {
+  width: min(100%, calc((100vh - 300px) * 1.78 + 182px));
+}
+.broadcast-room.on-air .countdown-stage {
+  margin-bottom: 14px;
+  padding-block: 8px;
+}
+@media (max-width: 1499px) {
+  .broadcast-room.on-air .room-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .broadcast-room.on-air .room-aside {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    align-items: start;
+  }
+}
+/* Theatre mode: lights down, extra chrome away, TV as big as the viewport allows. */
 body {
   transition: background-color 0.4s;
 }
@@ -2549,17 +2836,20 @@ body.theatre {
     #170e2c;
 }
 body.theatre .page {
-  max-width: 1680px;
+  max-width: 1880px;
 }
 .broadcast-room.theatre .room-layout {
   grid-template-columns: minmax(0, 1fr);
 }
-.broadcast-room.theatre .room-main {
-  align-items: center;
-}
 .broadcast-room.theatre .room-main > * {
-  /* Leave room under the TV for the hint and rating strip. */
-  width: min(100%, calc((100vh - 400px) * 1.78 + 182px));
+  width: min(100%, calc((100vh - 200px) * 1.78 + 182px));
+}
+.broadcast-room.theatre .tv {
+  padding-top: 0;
+}
+.broadcast-room.theatre .tv-antenna,
+.broadcast-room.theatre .tv-feet {
+  display: none;
 }
 .broadcast-room.theatre .room-aside {
   display: grid;
@@ -3623,6 +3913,19 @@ body.theatre .page {
   }
   50% {
     transform: rotate(2.5deg);
+  }
+}
+@keyframes chip-nudge {
+  0%,
+  70%,
+  100% {
+    rotate: 0deg;
+  }
+  80% {
+    rotate: -4deg;
+  }
+  90% {
+    rotate: 4deg;
   }
 }
 @keyframes wiggle {

@@ -24,6 +24,7 @@ beforeEach(() => {
   vi.setSystemTime(100000);
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   position = 0;
+  sessionStorage.clear();
   played.mockClear();
   destroyed.mockClear();
   (window as any).YT = {
@@ -111,4 +112,49 @@ it("accepts the natural end of a two-second clip when the provider reports a sli
   act(() => options.events.onStateChange({ data: 0 }));
   act(() => vi.advanceTimersByTime(2000));
   expect(ready).toHaveBeenCalledTimes(1);
+});
+it("switches itself on after an earlier tap, and a late viewer jumps to the room's moment", async () => {
+  const seek = vi.fn();
+  (window as any).YT.Player.prototype.seekTo = seek;
+  sessionStorage.setItem("cc:player", "1");
+  await render({ startAt: 95000 });
+  expect(mount.querySelector(".enable-screen")).toBeNull();
+  act(() => vi.advanceTimersByTime(10));
+  expect(played).not.toHaveBeenCalled();
+  act(() => options.events.onReady({ target: {} }));
+  expect(seek).toHaveBeenCalledWith(expect.closeTo(5, 1), true);
+  expect(played).toHaveBeenCalledTimes(1);
+});
+it("keeps playing muted when the browser blocks sound, and offers a tap for sound", async () => {
+  const mute = vi.fn(),
+    unMute = vi.fn();
+  Object.assign((window as any).YT.Player.prototype, { mute, unMute });
+  await render({ startAt: 101000 });
+  await enable();
+  act(() => vi.advanceTimersByTime(1000));
+  act(() => options.events.onAutoplayBlocked());
+  expect(mute).toHaveBeenCalled();
+  expect(played).toHaveBeenCalledTimes(2);
+  const chip = mount.querySelector(".sound-chip") as HTMLButtonElement;
+  expect(chip.textContent).toContain("Tap for sound");
+  act(() => chip.click());
+  expect(unMute).toHaveBeenCalled();
+  expect(mount.querySelector(".sound-chip")).toBeNull();
+});
+it("quietly catches a drifting viewer up, then hands over a resync button", async () => {
+  const seek = vi.fn();
+  Object.assign((window as any).YT.Player.prototype, {
+    seekTo: seek,
+    getPlayerState: () => 1,
+  });
+  await render({ startAt: 100000 });
+  await enable();
+  for (let i = 0; i < 4; i++) {
+    position = 0;
+    act(() => vi.advanceTimersByTime(1000));
+  }
+  // Seconds 2–4 each auto-seek; after that the viewer gets the button instead.
+  expect(seek).toHaveBeenCalledTimes(3);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(mount.querySelector(".resync")).not.toBeNull();
 });

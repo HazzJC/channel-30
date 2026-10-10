@@ -7,6 +7,7 @@ import {
 } from "react";
 import { Play, RotateCcw, Volume2, AlertCircle, Pause } from "lucide-react";
 import { TvSet } from "./Brand";
+import { sfx } from "./sound";
 import { votingTime, type Video } from "../shared/model";
 type Props = {
   video?: Video;
@@ -19,7 +20,24 @@ type Props = {
   privateView?: boolean;
   /** Buttons mounted on the TV's side panel, such as next channel or theatre mode. */
   controls?: ReactNode;
+  /** Start private previews as soon as they load. Defaults to on for private views. */
+  autoPlay?: boolean;
 };
+// The player switches itself on once this tab has had a tap or click (browsers then
+// allow YouTube to start with sound), or after the person switched it on earlier.
+const PLAYER_ON = "cc:player";
+function canAutostart() {
+  try {
+    return (
+      !!(navigator as any).userActivation?.hasBeenActive ||
+      sessionStorage.getItem(PLAYER_ON) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+// Automatic seeks per round before falling back to the manual resync button.
+const AUTO_RESYNCS = 3;
 let apiPromise: Promise<void> | undefined;
 function youtubeAPI() {
   if ((window as any).YT?.Player) return Promise.resolve();
@@ -42,31 +60,70 @@ export function Player({
   onError,
   privateView,
   controls,
+  autoPlay = privateView,
 }: Props) {
   const host = useRef<HTMLDivElement>(null),
     player = useRef<any>(undefined),
     tv = useRef<HTMLDivElement>(null);
   const callbacks = useRef({ onReady, onEnded, onError });
   callbacks.current = { onReady, onEnded, onError };
-  const [enabled, setEnabled] = useState(false),
+  const [enabled, setEnabled] = useState(canAutostart),
     [blocked, setBlocked] = useState(false),
+    [soundBlocked, setSoundBlocked] = useState(false),
     [playing, setPlaying] = useState(false),
     [done, setDone] = useState(false),
     [progress, setProgress] = useState(0),
     [drift, setDrift] = useState(false);
   const start = useRef(0),
     endSent = useRef(false),
-    naturalEnd = useRef(false);
+    naturalEnd = useRef(false),
+    loaded = useRef(false),
+    pendingStart = useRef(false),
+    resyncs = useRef(0);
+  // Where the shared clock says the clip should be right now, in seconds.
+  const clock = useRef({ startAt, offset });
+  clock.current = { startAt, offset };
+  const roomPosition = () =>
+    clock.current.startAt
+      ? (Date.now() + clock.current.offset - clock.current.startAt) / 1000
+      : 0;
   useEffect(() => {
     endSent.current = false;
     naturalEnd.current = false;
+    pendingStart.current = false;
+    resyncs.current = 0;
     setDone(false);
     setProgress(0);
     setPlaying(false);
     setBlocked(false);
+    setSoundBlocked(false);
+    setDrift(false);
   }, [video?.id, roundId]);
   useEffect(() => {
+    if (!enabled) return;
+    try {
+      sessionStorage.setItem(PLAYER_ON, "1");
+    } catch {
+      /* the player just asks again next time */
+    }
+  }, [enabled]);
+  // Start a shared round, jumping ahead if this viewer arrives late so everyone
+  // is watching the same moment.
+  function kick() {
+    const p = player.current;
+    if (!p?.playVideo || !loaded.current) {
+      pendingStart.current = true;
+      return;
+    }
+    pendingStart.current = false;
+    const late = roomPosition();
+    if (video && late > 0.4 && late < video.duration - 1)
+      p.seekTo?.(late, true);
+    p.playVideo();
+  }
+  useEffect(() => {
     // Cartoon "thunk" on every channel change; decorative, so skipped for reduced motion.
+    if (video) sfx("channel");
     const set = tv.current;
     if (
       !video ||
@@ -88,6 +145,7 @@ export function Player({
   useEffect(() => {
     if (!video || video.demo || !enabled) return;
     let disposed = false;
+    loaded.current = false;
     void youtubeAPI().then(() => {
       if (disposed || !host.current) return;
       host.current.innerHTML = "";
@@ -99,13 +157,27 @@ export function Player({
         height: "100%",
         playerVars: { playsinline: 1, origin: location.origin, autoplay: 0 },
         events: {
-          onReady: () => callbacks.current.onReady?.(),
+          onReady: (e: any) => {
+            loaded.current = true;
+            if (pendingStart.current) kick();
+            else if (privateView && autoPlay && !startAt)
+              e?.target?.playVideo?.();
+            callbacks.current.onReady?.();
+          },
           onStateChange: (e: any) => {
             if (e.data === 0) naturalEnd.current = true;
             if (e.data === 1) naturalEnd.current = false;
             setPlaying(e.data === 1);
           },
-          onAutoplayBlocked: () => setBlocked(true),
+          // Browsers allow muted autoplay, so keep the room in sync and ask for sound.
+          onAutoplayBlocked: () => {
+            const p = player.current;
+            if (p?.mute) {
+              p.mute();
+              p.playVideo();
+              setSoundBlocked(true);
+            } else setBlocked(true);
+          },
           onError: () => {
             setBlocked(true);
             callbacks.current.onError?.();
@@ -123,17 +195,16 @@ export function Player({
     if (enabled && video?.demo) callbacks.current.onReady?.();
   }, [enabled, video?.id, video?.demo, roundId]);
   useEffect(() => {
+    if (enabled && video?.demo && privateView && autoPlay && !startAt) play();
+  }, [enabled, video?.id]);
+  useEffect(() => {
     if (!enabled || !video || !startAt || done) return;
     const target = startAt - offset;
     const timer = setTimeout(
       () => {
         start.current = Date.now();
         if (video.demo) setPlaying(true);
-        else {
-          player.current?.playVideo();
-          const late = (Date.now() - target) / 1000;
-          if (video.duration > 3 && late > 1) setDrift(true);
-        }
+        else kick();
       },
       Math.max(0, target - Date.now()),
     );
@@ -187,13 +258,22 @@ export function Player({
       return;
     const timer = setInterval(() => {
       const elapsed = (Date.now() + offset - startAt) / 1000,
-        current = player.current?.getCurrentTime?.();
+        p = player.current,
+        current = p?.getCurrentTime?.();
       if (
-        elapsed > 1 &&
-        elapsed < video.duration &&
-        typeof current === "number"
+        elapsed <= 1 ||
+        elapsed >= video.duration - 0.5 ||
+        typeof current !== "number"
       )
-        setDrift(Math.abs(elapsed - current) > 1);
+        return;
+      if (Math.abs(elapsed - current) <= 1) return setDrift(false);
+      // Quietly catch up while the clip is playing; after a few tries (a viewer who
+      // keeps buffering or pausing) hand control back with the resync button.
+      if (p.getPlayerState?.() === 1 && resyncs.current < AUTO_RESYNCS) {
+        resyncs.current++;
+        p.seekTo(elapsed, true);
+        setDrift(false);
+      } else setDrift(true);
     }, 1000);
     return () => clearInterval(timer);
   }, [enabled, startAt, offset, video?.id, video?.demo, video?.duration, done]);
@@ -354,6 +434,18 @@ export function Player({
             </button>
           </div>
         ) : null}
+        {soundBlocked ? (
+          <button
+            className="sound-chip"
+            data-sfx="pop"
+            onClick={() => {
+              player.current?.unMute?.();
+              setSoundBlocked(false);
+            }}
+          >
+            <Volume2 size={16} /> Tap for sound
+          </button>
+        ) : null}
         {blocked ? (
           <div className="player-notice">
             <AlertCircle size={18} /> Playback needs your attention.{" "}
@@ -372,13 +464,8 @@ export function Player({
         <button
           className="resync"
           onClick={() => {
-            player.current?.seekTo(
-              Math.max(
-                0,
-                (Date.now() + offset - (startAt || Date.now())) / 1000,
-              ),
-              true,
-            );
+            player.current?.seekTo(Math.max(0, roomPosition()), true);
+            player.current?.playVideo?.();
             setDrift(false);
           }}
         >

@@ -8,6 +8,8 @@ import {
   X,
   Info,
   ListVideo,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { ClashHome, Discover, Leaderboard } from "./Catalogue";
 import { RoomSetup } from "./Setup";
@@ -17,6 +19,7 @@ import { About } from "./About";
 import { Admin } from "./Admin";
 import { authed, navigate, request } from "./api";
 import { Logo, LogoIntro } from "./Brand";
+import { setMuted, sfx, useMuted } from "./sound";
 // "tournament" was the old home of the knockout; keep old links working.
 const currentRoute = () => {
   const hash = location.hash.slice(1);
@@ -59,7 +62,12 @@ export default function App() {
     <div className="app">
       {landedHome ? <LogoIntro /> : null}
       <header className="site-header">
-        <a className="logo" href="#clash" aria-label="Clip Clash home">
+        <a
+          className="logo"
+          href="#clash"
+          aria-label="Clip Clash home"
+          data-sfx="bonk"
+        >
           <Logo />
         </a>
         <nav aria-label="Main navigation">
@@ -83,13 +91,16 @@ export default function App() {
             Fresh batch
           </a>
         </nav>
-        <button
-          className="button outline small"
-          onClick={() => setJoinOpen(true)}
-        >
-          Join a room
-          <ArrowUpRight size={16} />
-        </button>
+        <div className="header-actions">
+          <SoundToggle />
+          <button
+            className="button outline small"
+            onClick={() => setJoinOpen(true)}
+          >
+            Join a room
+            <ArrowUpRight size={16} />
+          </button>
+        </div>
       </header>
       {demo ? (
         <div className="demo-banner">
@@ -224,8 +235,8 @@ export default function App() {
                   tournament voting waits for both contenders.
                 </p>
                 <p>
-                  Exact lengths use rounded buckets. Maximum and range rules use
-                  reported video duration before rounding.
+                  A single exact length rounds each video’s duration. A range
+                  uses the reported duration before rounding.
                 </p>
                 <p>
                   Discovered and submitted videos are accepted automatically
@@ -286,5 +297,24 @@ export default function App() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function SoundToggle() {
+  const muted = useMuted();
+  return (
+    <button
+      className="sound-toggle"
+      data-sfx="none"
+      aria-pressed={!muted}
+      aria-label={muted ? "Turn sound effects on" : "Turn sound effects off"}
+      title={muted ? "Sound effects off" : "Sound effects on"}
+      onClick={() => {
+        setMuted(!muted);
+        if (muted) sfx("pop");
+      }}
+    >
+      {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+    </button>
   );
 }

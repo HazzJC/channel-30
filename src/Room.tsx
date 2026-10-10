@@ -14,12 +14,15 @@ import {
   Users,
   Wifi,
   Settings2,
+  Tv,
 } from "lucide-react";
 import { authed, request } from "./api";
 import { revealPlayer } from "./presentation";
-import { ruleLabel, type Video } from "../shared/model";
+import { ruleLabel, type LengthRule, type Video } from "../shared/model";
+import { LengthRange } from "./LengthRange";
 import { useRoom } from "./useRoom";
 import { Burst } from "./Brand";
+import { sfx } from "./sound";
 import { JoinRoom } from "./Setup";
 import { Player } from "./Player";
 import { Submit, Report } from "./Catalogue";
@@ -46,7 +49,13 @@ export function Room({ id }: { id: string }) {
       alive = false;
     };
   }, [id, joined]);
-  if (!checked) return <div className="loading">Finding your room…</div>;
+  if (!checked)
+    return (
+      <div className="loading">
+        <Tv size={24} />
+        Finding your room…
+      </div>
+    );
   if (!joined)
     return (
       <JoinRoom
@@ -69,9 +78,7 @@ function ConnectedRoom({ id }: { id: string }) {
     [clock, setClock] = useState(Date.now()),
     [capacity, setCapacity] = useState(0),
     [configOpen, setConfigOpen] = useState(false),
-    [length, setLength] = useState(30),
-    [kind, setKind] = useState<"max" | "range" | "exact">("max"),
-    [min, setMin] = useState(1),
+    [rule, setRule] = useState<LengthRule>({ kind: "max", min: 1, max: 30 }),
     [format, setFormat] = useState<"hand" | "favourite">("hand"),
     [theatre, setTheatre] = useState(() => {
       try {
@@ -80,8 +87,7 @@ function ConnectedRoom({ id }: { id: string }) {
         return false;
       }
     });
-  const started = useRef(""),
-    screen = useRef<HTMLDivElement>(null);
+  const screen = useRef<HTMLDivElement>(null);
   // Theatre mode only dims the lights while a clip is actually on screen.
   const onScreen =
       !!room?.round && room.phase !== "lobby" && room.phase !== "draft",
@@ -106,6 +112,43 @@ function ConnectedRoom({ id }: { id: string }) {
       window.removeEventListener("keydown", exit);
     };
   }, [lightsDown]);
+  // Bring the TV into view whenever a new clip comes on, unless it already is.
+  useEffect(() => {
+    const el = screen.current;
+    if (!onScreen || !el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top < 0 || top > innerHeight * 0.3) revealPlayer(el);
+  }, [room?.round?.id, onScreen]);
+  useEffect(() => {
+    if (error) sfx("error");
+  }, [error]);
+  // Phase stings: a whoosh as cards or ballots arrive, a fanfare for the champion.
+  const phase = room?.phase;
+  useEffect(() => {
+    if (phase === "draft" || phase === "voting") sfx("whoosh");
+    else if (phase === "complete") sfx("fanfare");
+  }, [phase]);
+  // Countdown beeps, then GO! once per clip (even if the server flips to playing first).
+  const startedAt = room?.round?.startedAt,
+    untilStart = startedAt ? startedAt - clock - offset : undefined,
+    beat =
+      phase === "countdown" && untilStart !== undefined
+        ? Math.max(0, Math.ceil(untilStart / 1000))
+        : -1,
+    goFor = useRef("");
+  useEffect(() => {
+    const id = room?.round?.id;
+    if (beat > 0) sfx("beep");
+    else if (
+      id &&
+      goFor.current !== id &&
+      untilStart !== undefined &&
+      (beat === 0 || (phase === "playing" && untilStart > -1500))
+    ) {
+      goFor.current = id;
+      sfx("go");
+    }
+  }, [beat, phase]);
   useEffect(() => {
     const t = setInterval(() => setClock(Date.now()), 250);
     return () => clearInterval(t);
@@ -129,19 +172,6 @@ function ConnectedRoom({ id }: { id: string }) {
       setSelected(room.hand[0]);
     if (room?.phase !== "draft") setSelected(undefined);
   }, [room?.phase, room?.hand, selected]);
-  useEffect(() => {
-    const r = room?.round;
-    if (
-      room?.settings.mode === "browse" &&
-      room.members.filter((m) => !m.spectator).length === 1 &&
-      room.phase === "ready" &&
-      r?.ready.includes(guestId) &&
-      started.current !== r.id
-    ) {
-      started.current = r.id;
-      send("start", { roundId: r.id });
-    }
-  }, [room, guestId, send]);
   if (!room)
     return (
       <div className="loading">
@@ -193,7 +223,7 @@ function ConnectedRoom({ id }: { id: string }) {
   const champ = room.entries.find((e) => e.id === room.champion);
   return (
     <div
-      className={`broadcast-room phase-${room.phase} ${lightsDown ? "theatre" : ""}`}
+      className={`broadcast-room phase-${room.phase} ${onScreen ? "on-air" : ""} ${lightsDown ? "theatre" : ""}`}
     >
       <div className="room-header">
         <div>
@@ -223,7 +253,7 @@ function ConnectedRoom({ id }: { id: string }) {
             </span>
           </div>
         </div>
-        <button className="button outline" onClick={copy}>
+        <button className="button outline" data-sfx="pop" onClick={copy}>
           {copied ? <Check size={17} /> : <Copy size={17} />}{" "}
           {copied ? "Copied!" : "Invite friends"}
         </button>
@@ -303,9 +333,7 @@ function ConnectedRoom({ id }: { id: string }) {
                   <button
                     className="text-button"
                     onClick={() => {
-                      setLength(room.settings.rule.max);
-                      setMin(room.settings.rule.min);
-                      setKind(room.settings.rule.kind);
+                      setRule(room.settings.rule);
                       setFormat(room.settings.format);
                       setConfigOpen(!configOpen);
                     }}
@@ -331,39 +359,7 @@ function ConnectedRoom({ id }: { id: string }) {
                       <option value="favourite">Bring a favourite</option>
                     </select>
                   </label>
-                  <label>
-                    Length rule
-                    <select
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value as any)}
-                    >
-                      <option value="max">Up to</option>
-                      <option value="range">Between</option>
-                      <option value="exact">Exact bucket</option>
-                    </select>
-                  </label>
-                  {kind === "range" ? (
-                    <label>
-                      Minimum
-                      <input
-                        type="number"
-                        min={1}
-                        max={length}
-                        value={min}
-                        onChange={(e) => setMin(Number(e.target.value))}
-                      />
-                    </label>
-                  ) : null}
-                  <label>
-                    Seconds
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={length}
-                      onChange={(e) => setLength(Number(e.target.value))}
-                    />
-                  </label>
+                  <LengthRange rule={rule} onChange={setRule} />
                   <button
                     className="button small"
                     onClick={() => {
@@ -371,7 +367,7 @@ function ConnectedRoom({ id }: { id: string }) {
                         settings: {
                           ...room.settings,
                           format,
-                          rule: { kind, min, max: length },
+                          rule,
                         },
                       });
                       setConfigOpen(false);
@@ -499,6 +495,7 @@ function ConnectedRoom({ id }: { id: string }) {
           ) : null}
           {round && room.phase !== "draft" && room.phase !== "lobby" ? (
             <>
+              <div className="screen-anchor" ref={screen} />
               <div className="section-heading">
                 <h2>
                   {tournament
@@ -511,7 +508,6 @@ function ConnectedRoom({ id }: { id: string }) {
                     : room.phase.toUpperCase()}
                 </span>
               </div>
-              <div className="screen-anchor" ref={screen} />
               <Player
                 video={round.video}
                 roundId={round.id}
@@ -535,6 +531,7 @@ function ConnectedRoom({ id }: { id: string }) {
                       aria-pressed={theatre}
                       onClick={() => setTheatre(!theatre)}
                       aria-label="Theatre mode"
+                      data-sfx="whoosh"
                       title={
                         theatre ? "Leave theatre mode (Esc)" : "Theatre mode"
                       }
@@ -587,23 +584,19 @@ function ConnectedRoom({ id }: { id: string }) {
                 <Report video={round.video} />
               </div>
               {room.phase === "ready" ? (
-                <div className="playback-actions">
-                  <span>
-                    {round.ready.length}/{round.expected.length} viewers ready.
-                    Enable the player to join.
+                <div className="playback-actions" role="status">
+                  <span className="ready-dots" aria-hidden="true">
+                    {round.expected.map((id) => (
+                      <i
+                        key={id}
+                        className={round.ready.includes(id) ? "on" : ""}
+                      />
+                    ))}
                   </span>
-                  {host ? (
-                    <button
-                      className="button coral"
-                      disabled={
-                        !round.expected.every((id) => round.ready.includes(id))
-                      }
-                      onClick={() => send("start", { roundId: round.id })}
-                    >
-                      Start together
-                      <ArrowUpRight size={17} />
-                    </button>
-                  ) : null}
+                  <span>
+                    {round.ready.length}/{round.expected.length} players tuned
+                    in. The countdown starts as soon as everyone is.
+                  </span>
                 </div>
               ) : null}
               {host &&
@@ -636,6 +629,7 @@ function ConnectedRoom({ id }: { id: string }) {
                         <button
                           key={entry}
                           className={`side-${i ? "b" : "a"} ${room.vote === entry ? "selected" : ""}`}
+                          data-sfx="bonk"
                           disabled={
                             ![match.a, match.b!].every((id) =>
                               room.matchWatched[guestId]?.includes(id),
@@ -831,7 +825,7 @@ function ConnectedRoom({ id }: { id: string }) {
                 ) : null}
               </div>
             ))}
-            <button className="text-button" onClick={copy}>
+            <button className="text-button" data-sfx="pop" onClick={copy}>
               <LinkIcon size={15} />
               Copy invite link
             </button>
@@ -962,8 +956,22 @@ function RateStrip({
   average?: number;
   onRate: (score: number) => void;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  // Voting unlocks: chime, and bring the faces into view if the big TV pushed them off.
+  useEffect(() => {
+    const el = strip.current;
+    if (!open || !el) return;
+    sfx("ding");
+    if (el.getBoundingClientRect().bottom > innerHeight)
+      el.scrollIntoView({
+        block: "nearest",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+  }, [open]);
   return (
-    <div className={`rate-strip ${open ? "open" : ""}`}>
+    <div className={`rate-strip ${open ? "open" : ""}`} ref={strip}>
       <span className="rate-label">
         <strong>How funny?</strong>
         <small>
@@ -982,6 +990,7 @@ function RateStrip({
             key={label}
             className={mine === i + 1 ? "selected" : ""}
             disabled={!open}
+            data-sfx="pop"
             onClick={() => onRate(i + 1)}
             aria-label={`${i + 1} of 5: ${label}`}
             aria-pressed={mine === i + 1}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
+import { primeAudio, sfx } from "./sound";
 
 // Comic "POW" starburst: alternating outer/inner radii, with a fixed wobble so it looks hand-cut.
 const WOBBLE = [1, 0.9, 1.06, 0.94, 1.1, 0.88, 1.03, 0.96, 1.07];
@@ -272,8 +273,23 @@ export function LogoIntro() {
     }
     const skip = () => setShow(false),
       timer = setTimeout(skip, 2500);
+    // Sound only plays if the browser lets this site start audio before a tap.
+    const cues: ReturnType<typeof setTimeout>[] = [];
+    let live = true;
+    void primeAudio().then((ok) => {
+      if (!ok || !live) return;
+      const cue = [
+        ["whoosh", 50],
+        ["bonk", 580],
+        ["boing", 860],
+        ["whoosh", 1950],
+      ] as const;
+      for (const [name, at] of cue) cues.push(setTimeout(() => sfx(name), at));
+    });
     window.addEventListener("keydown", skip);
     return () => {
+      live = false;
+      cues.forEach(clearTimeout);
       clearTimeout(timer);
       window.removeEventListener("keydown", skip);
     };
