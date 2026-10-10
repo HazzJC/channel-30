@@ -29,6 +29,31 @@
   --boing: cubic-bezier(0.34, 1.56, 0.64, 1);
   --page: 1200px;
 }
+/* Big screens at 100% scaling: zoom the whole interface instead of leaving a small
+   column in a sea of dots. 4K behaves like 1080p, 1440p a little larger. Gated on
+   height too, so ultrawide monitors keep their room. Layout maths that depends on
+   the window height uses --app-h (set in main.tsx), because browsers disagree on
+   whether viewport units are zoomed. */
+@media (min-width: 2100px) and (min-height: 1180px) {
+  html {
+    zoom: 1.15;
+  }
+}
+@media (min-width: 2400px) and (min-height: 1350px) {
+  html {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 3000px) and (min-height: 1650px) {
+  html {
+    zoom: 1.6;
+  }
+}
+@media (min-width: 3400px) and (min-height: 1900px) {
+  html {
+    zoom: 2;
+  }
+}
 
 /* ---------- Base ---------- */
 *,
@@ -125,7 +150,7 @@ label {
   font-size: 14px;
 }
 .app {
-  min-height: 100vh;
+  min-height: var(--app-h, 100vh);
   display: flex;
   flex-direction: column;
   overflow-x: clip;
@@ -587,6 +612,27 @@ label {
   justify-content: space-between;
   gap: 28px;
   padding: 38px 0 30px;
+}
+.page-heading.compact {
+  padding: 22px 0 20px;
+}
+.page-heading.compact h1 {
+  margin-top: 10px;
+  font-size: clamp(34px, 3.6vw, 54px);
+}
+.page-heading.compact h1 br {
+  display: none;
+}
+.page-heading.compact h1 .pop {
+  margin-left: 0.25em;
+}
+.page-heading.compact p {
+  margin-top: 8px;
+  font-size: 17px;
+  max-width: 46em;
+}
+.page-heading.compact .count-burst {
+  width: 130px;
 }
 .page-heading h1 {
   margin-top: 16px;
@@ -1359,6 +1405,12 @@ footer::before {
 .sound-chip:hover {
   background: var(--paper);
 }
+.player-notice.failed {
+  width: max-content;
+  max-width: calc(100% - 24px);
+  white-space: normal;
+  background: var(--pink-light);
+}
 .player-notice button {
   padding: 0;
   font-weight: 700;
@@ -2116,25 +2168,14 @@ footer::before {
 }
 
 /* ---------- New arrivals ---------- */
-.arrival-rate {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 12px 12px 20px;
-  background: var(--paper);
-  border: 3px solid var(--ink);
-  border-radius: 24px;
-  box-shadow: var(--shadow);
-}
-.arrival-rate .rate-label {
-  width: 11em;
-}
-.arrival-rate.open .rate-label small {
+.arrival-status {
+  font-size: 15px;
+  font-weight: 600;
   color: var(--teal-deep);
 }
-.arrival-rate .rating-buttons button:disabled {
-  opacity: 0.45;
-  filter: grayscale(0.7);
+.arrival-status span {
+  font-weight: 500;
+  color: var(--muted);
 }
 .owner-bar {
   display: flex;
@@ -2185,24 +2226,8 @@ footer::before {
   animation: pulse 1.2s ease-in-out infinite;
 }
 @media (max-width: 640px) {
-  .arrival-rate {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    padding: 10px;
-  }
-  .arrival-rate .rate-label {
-    width: auto;
-  }
-  .arrival-rate .rating-buttons {
-    gap: 5px;
-  }
-  .arrival-rate .rating-buttons span {
-    font-size: 10.5px;
-  }
-  .arrival-rate .laugh-face {
-    width: 34px;
-    height: 34px;
+  .arrival-status span {
+    display: none;
   }
 }
 
@@ -2923,6 +2948,48 @@ footer::before {
     translate: 0 40%;
   }
 }
+.tune-in {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  color: var(--paper);
+  background: rgb(29 20 51 / 0.35);
+  border: 0;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.tune-in:hover:not(:disabled) {
+  background: rgb(29 20 51 / 0.2);
+}
+.tune-in:hover:not(:disabled) .play-circle {
+  transform: scale(1.12) rotate(-8deg);
+}
+.tune-in strong {
+  padding: 4px 22px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(22px, 4.4cqi, 40px);
+  color: var(--butter);
+  background: var(--ink);
+  border: 3px solid var(--paper);
+  border-radius: 999px;
+}
+.tune-in small {
+  font-size: clamp(13px, 1.8cqi, 17px);
+  font-weight: 600;
+  text-shadow: 0 2px 0 var(--ink);
+}
+.tune-in:disabled {
+  cursor: wait;
+}
+.screen:has(.tune-in) .idle-screen > :not(.test-bars) {
+  visibility: hidden;
+}
 /* ---------- Toasts ----------
    Room notices and errors float above the page instead of pushing the TV down. */
 .room-toasts {
@@ -3046,35 +3113,35 @@ footer::before {
 }
 /* A one-line header while on air, so the whole TV fits below it without scrolling,
    and so nothing above the TV changes height between phases. */
-.broadcast-room.on-air {
+.broadcast-room.compact-head {
   padding-top: 10px;
 }
-.broadcast-room.on-air .room-header {
+.broadcast-room.compact-head .room-header {
   flex-wrap: nowrap;
   align-items: center;
   margin-bottom: 12px;
 }
-.broadcast-room.on-air .room-header > div {
+.broadcast-room.compact-head .room-header > div {
   display: flex;
   align-items: center;
   gap: 8px 16px;
   min-width: 0;
 }
-.broadcast-room.on-air .room-header .sticker-tag {
+.broadcast-room.compact-head .room-header .sticker-tag {
   display: none;
 }
-.broadcast-room.on-air .phase-title {
+.broadcast-room.compact-head .phase-title {
   margin-top: 0;
   overflow: hidden;
   font-size: clamp(24px, 2.6vw, 34px);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.broadcast-room.on-air .room-badges {
+.broadcast-room.compact-head .room-badges {
   flex: none;
   margin-top: 0;
 }
-.broadcast-room.on-air .room-header > .button {
+.broadcast-room.compact-head .room-header > .button {
   flex: none;
   min-height: 0;
   padding: 8px 16px;
@@ -3093,7 +3160,7 @@ footer::before {
 /* The TV adds ~192px of frame around the picture and starts ~180px down the page,
    so this keeps the whole set, feet included, inside the window. */
 .broadcast-room.on-air .room-main > * {
-  width: min(100%, calc((100vh - 390px) * 1.78 + 182px));
+  width: min(100%, calc((var(--app-h, 100vh) - 390px) * 1.78 + 182px));
 }
 body:has(.broadcast-room.on-air) .site-header {
   padding-block: 8px 2px;
@@ -3102,11 +3169,11 @@ body:has(.broadcast-room.on-air) .logo {
   width: 150px;
 }
 @media (max-width: 780px) {
-  .broadcast-room.on-air .room-header,
-  .broadcast-room.on-air .room-header > div {
+  .broadcast-room.compact-head .room-header,
+  .broadcast-room.compact-head .room-header > div {
     flex-wrap: wrap;
   }
-  .broadcast-room.on-air .phase-title {
+  .broadcast-room.compact-head .phase-title {
     flex: 1 0 100%;
   }
 }
@@ -3137,7 +3204,7 @@ body.theatre .page {
   grid-template-columns: minmax(0, 1fr);
 }
 .broadcast-room.theatre .room-main > * {
-  width: min(100%, calc((100vh - 200px) * 1.78 + 182px));
+  width: min(100%, calc((var(--app-h, 100vh) - 200px) * 1.78 + 182px));
 }
 .broadcast-room.theatre .tv {
   padding-top: 0;
@@ -3583,7 +3650,7 @@ body.theatre .page {
   flex-direction: column;
   gap: 4px;
   width: min(540px, 100%);
-  max-height: calc(100vh - 32px);
+  max-height: calc(var(--app-h, 100vh) - 32px);
   overflow: auto;
   padding: 34px 30px 28px;
   background: var(--paper);

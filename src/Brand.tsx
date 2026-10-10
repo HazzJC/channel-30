@@ -287,11 +287,14 @@ export function LogoIntro() {
       for (const [name, at] of cue) cues.push(setTimeout(() => sfx(name), at));
     });
     window.addEventListener("keydown", skip);
+    // Clicking through to another page shouldn't leave the intro playing over it.
+    window.addEventListener("hashchange", skip);
     return () => {
       live = false;
       cues.forEach(clearTimeout);
       clearTimeout(timer);
       window.removeEventListener("keydown", skip);
+      window.removeEventListener("hashchange", skip);
     };
   }, [show]);
   if (!show) return null;

@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { sfx } from "./sound";
 // Rating faces: five little TV mascots, cousins of the two in the logo, going from
 // unimpressed to crying with laughter. Drawn as SVG so they match the cartoon style
 // on every device instead of depending on the system emoji font.
@@ -151,6 +153,17 @@ export function LaughFace({
   );
 }
 
+// Keys typed into a form field never count as shortcuts.
+export function typing(e: KeyboardEvent) {
+  const t = e.target as HTMLElement | null;
+  return (
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    !!t?.closest?.("input, textarea, select, [contenteditable=true]")
+  );
+}
+
 export function RatingFaces({
   mine,
   disabled,
@@ -160,6 +173,20 @@ export function RatingFaces({
   disabled?: boolean;
   onRate: (score: number) => void;
 }) {
+  // Press 1–5 to rate while the faces are showing.
+  const rate = useRef(onRate);
+  rate.current = onRate;
+  useEffect(() => {
+    if (disabled) return;
+    const key = (e: KeyboardEvent) => {
+      if (typing(e) || !/^[1-5]$/.test(e.key)) return;
+      e.preventDefault();
+      sfx("pop");
+      rate.current(Number(e.key));
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [disabled]);
   return (
     <div className="rating-buttons" role="group" aria-label="Rate this clip">
       {LAUGHS.map((label, i) => (
@@ -170,12 +197,76 @@ export function RatingFaces({
           data-sfx="pop"
           onClick={() => onRate(i + 1)}
           aria-label={`${i + 1} of 5: ${label}`}
+          aria-keyshortcuts={String(i + 1)}
+          title={`${label} (press ${i + 1})`}
           aria-pressed={mine === i + 1}
         >
           <LaughFace level={i + 1} />
           <span>{label}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+// Slides up over the bottom of the picture when voting unlocks, so the page never moves.
+export function RateOverlay({
+  open,
+  mine,
+  average,
+  onRate,
+  crowd = "Room",
+}: {
+  open: boolean;
+  mine?: number;
+  average?: number;
+  onRate: (score: number) => void;
+  /** Who the average belongs to, e.g. "Room" or "Everyone". */
+  crowd?: string;
+}) {
+  // Once rated, the faces fold into a small badge so the clip stays visible.
+  const [folded, setFolded] = useState(!!mine);
+  useEffect(() => {
+    if (open) sfx("ding");
+  }, [open]);
+  if (!open) return null;
+  const chosen = mine ? LAUGHS[mine - 1] : undefined;
+  if (folded && chosen)
+    return (
+      <button
+        className="rate-badge"
+        data-sfx="tick"
+        onClick={() => setFolded(false)}
+        aria-label={`You rated it ${chosen}. Change your rating`}
+      >
+        <LaughFace level={mine!} />
+        <span>{chosen}</span>
+        {average !== undefined ? (
+          <b>
+            {crowd} {average.toFixed(1)}
+          </b>
+        ) : null}
+      </button>
+    );
+  return (
+    <div className="screen-overlay rate-overlay">
+      <span className="rate-label">
+        <strong>How funny?</strong>
+        <small>
+          {average !== undefined
+            ? `${crowd} says ${average.toFixed(1)} / 5`
+            : mine
+              ? "Change it any time"
+              : "Tap a face or press 1–5"}
+        </small>
+      </span>
+      <RatingFaces
+        mine={mine}
+        onRate={(score) => {
+          onRate(score);
+          setFolded(true);
+        }}
+      />
     </div>
   );
 }

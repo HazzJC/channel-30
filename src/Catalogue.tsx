@@ -13,6 +13,7 @@ import {
   Crown,
   Swords,
   Tv,
+  Play,
 } from "lucide-react";
 import { createRoom, navigate, request, submitLink, authed } from "./api";
 import { DEFAULT_SETTINGS, type Video } from "../shared/model";
@@ -137,7 +138,7 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
   }
   return (
     <>
-      <section className="page-heading surf-heading">
+      <section className="page-heading compact surf-heading">
         <div>
           <span className="sticker-tag teal">
             WARM-UP ROUND · CHANNEL SURFING
@@ -159,7 +160,26 @@ export function Discover({ onSetup }: { onSetup: () => void }) {
       </section>
       <div className="discover-grid">
         <section className="watch-panel">
-          <Player />
+          {/* The main action sits on the screen itself, not below the fold. */}
+          <Player
+            overlay={
+              <button
+                className="screen-overlay tune-in"
+                disabled={busy || !total}
+                onClick={surf}
+              >
+                <span className="play-circle static" aria-hidden="true">
+                  <Play fill="currentColor" size={30} />
+                </span>
+                <strong>{busy ? "Tuning in…" : "Tune me in"}</strong>
+                <small>
+                  {bucket === "all"
+                    ? "A random clip, 1 to 30 seconds"
+                    : `Only ${bucket}-second clips`}
+                </small>
+              </button>
+            }
+          />
           <div className="surf-controls remote">
             <label>
               <Clock size={18} />
@@ -352,12 +372,15 @@ export function Leaderboard() {
             <h3>{b.winner?.title || "An open throne."}</h3>
             <p>{b.winner?.creator || "No eligible clips yet."}</p>
             <div className="leader-foot">
-              <span>
-                <Star size={13} />
-                {b.winner?.count
-                  ? `${b.winner.average?.toFixed(1)} · ${b.winner.count} ratings`
-                  : "Awaiting ratings"}
-              </span>
+              {b.winner?.count ? (
+                <span>
+                  <Star size={13} />
+                  {b.winner.average?.toFixed(1)} · {b.winner.count}{" "}
+                  {b.winner.count === 1 ? "rating" : "ratings"}
+                </span>
+              ) : (
+                <span />
+              )}
               <span className="status-chip">
                 {(b.winner?.count || 0) >= 10 && (b.winner?.sessions || 0) >= 3
                   ? "Established"

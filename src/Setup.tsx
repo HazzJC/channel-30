@@ -56,11 +56,16 @@ export function RoomSetup({
     [error, setError] = useState(""),
     [token, setToken] = useState("");
   const r = settings.rule;
-  const shortage =
+  // Random hands need ten unique clips per player. Rather than erroring, the room
+  // shrinks to what the catalogue supports and grows back if the range widens.
+  const hands =
     mode === "tournament" &&
     settings.format === "hand" &&
-    capacity !== undefined &&
-    capacity < settings.maxPlayers * 10;
+    capacity !== undefined;
+  const fits = hands ? Math.min(16, Math.floor(capacity / 10)) : 16,
+    size = Math.max(2, Math.min(settings.maxPlayers, fits)),
+    lowered = hands && size < settings.maxPlayers,
+    shortage = hands && fits < 2;
   useEffect(() => {
     let alive = true;
     const query = new URLSearchParams({
@@ -85,7 +90,11 @@ export function RoomSetup({
     setError("");
     try {
       localStorage.setItem("c30:name", name.trim() || "Guest");
-      const room = await createRoom(name.trim() || "Guest", settings, token);
+      const room = await createRoom(
+        name.trim() || "Guest",
+        { ...settings, maxPlayers: size },
+        token,
+      );
       navigate(`room/${room.id}`);
       onClose();
     } catch (e) {
@@ -158,14 +167,15 @@ export function RoomSetup({
           <label>
             Room size
             <select
-              value={settings.maxPlayers}
+              value={size}
               onChange={(e) =>
                 setSettings({ ...settings, maxPlayers: Number(e.target.value) })
               }
             >
               {Array.from({ length: 15 }, (_, i) => (
-                <option key={i} value={i + 2}>
+                <option key={i} value={i + 2} disabled={hands && i + 2 > fits}>
                   {i + 2} people
+                  {hands && i + 2 > fits ? " (needs more clips)" : ""}
                 </option>
               ))}
             </select>
@@ -202,8 +212,13 @@ export function RoomSetup({
         </div>
         {shortage ? (
           <p className="error" role="status">
-            Need {settings.maxPlayers * 10} videos for this room size. Choose
-            fewer people, broader lengths, or Bring a favourite.
+            Only {capacity} clips match this length, and a random hand needs 20
+            for two players. Widen the length, or choose Bring a favourite.
+          </p>
+        ) : lowered ? (
+          <p className="notice" role="status">
+            Room size set to {size}: that’s how many ten-clip hands this length
+            supports. Widen the length for a bigger room.
           </p>
         ) : null}
         <Challenge onToken={setToken} />

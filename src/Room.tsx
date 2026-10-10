@@ -25,15 +25,39 @@ import { LengthRange } from "./LengthRange";
 import { useRoom } from "./useRoom";
 import { Burst } from "./Brand";
 import { sfx } from "./sound";
-import { LAUGHS, LaughFace, RatingFaces } from "./Faces";
+import { RateOverlay } from "./Faces";
 import { JoinRoom } from "./Setup";
 import { Player } from "./Player";
 import { Submit, Report } from "./Catalogue";
+const GONE = /room not found|room has expired/i;
+function RoomGone({ reason }: { reason: string }) {
+  const expired = /expired/i.test(reason);
+  return (
+    <section className="join-panel">
+      <span className="sticker-tag">OFF AIR</span>
+      <h1>{expired ? "This room has closed." : "We can’t find that room."}</h1>
+      <p>
+        {expired
+          ? "Rooms close after 24 hours without any activity. Start a fresh one and send a new link."
+          : "The invite link may be mistyped or very old. Check the code with whoever sent it, or start your own."}
+      </p>
+      <div className="lobby-actions">
+        <a className="button coral" href="#clash">
+          Start a Clash <ArrowUpRight size={18} />
+        </a>
+        <a className="button outline" href="#discover">
+          Surf clips
+        </a>
+      </div>
+    </section>
+  );
+}
 export function Room({ id }: { id: string }) {
   const [joined, setJoined] = useState(
     sessionStorage.getItem(`c30:joined:${id}`) === "1",
   );
-  const [checked, setChecked] = useState(joined);
+  const [checked, setChecked] = useState(joined),
+    [gone, setGone] = useState("");
   useEffect(() => {
     if (joined) return;
     let alive = true;
@@ -44,7 +68,10 @@ export function Room({ id }: { id: string }) {
           sessionStorage.setItem(`c30:joined:${id}`, "1");
         }
       })
-      .catch(() => {})
+      .catch((e: Error) => {
+        // An old or mistyped link: say so now, not after asking for a nickname.
+        if (alive && GONE.test(e.message)) setGone(e.message);
+      })
       .finally(() => {
         if (alive) setChecked(true);
       });
@@ -52,6 +79,7 @@ export function Room({ id }: { id: string }) {
       alive = false;
     };
   }, [id, joined]);
+  if (gone) return <RoomGone reason={gone} />;
   if (!checked)
     return (
       <div className="loading">
@@ -167,6 +195,7 @@ function ConnectedRoom({ id }: { id: string }) {
       setSelected(room.hand[0]);
     if (room?.phase !== "draft") setSelected(undefined);
   }, [room?.phase, room?.hand, selected]);
+  if (!room && GONE.test(error)) return <RoomGone reason={error} />;
   if (!room)
     return (
       <div className="loading">
@@ -227,7 +256,7 @@ function ConnectedRoom({ id }: { id: string }) {
   const champ = room.entries.find((e) => e.id === room.champion);
   return (
     <div
-      className={`broadcast-room phase-${room.phase} ${onScreen ? "on-air" : ""} ${lightsDown ? "theatre" : ""}`}
+      className={`broadcast-room phase-${room.phase} ${onScreen ? "on-air" : ""} ${onScreen || room.phase === "draft" ? "compact-head" : ""} ${lightsDown ? "theatre" : ""}`}
     >
       <div className="room-header">
         <div>
@@ -303,15 +332,32 @@ function ConnectedRoom({ id }: { id: string }) {
               <div className="capacity-note">
                 <strong>{capacity} eligible videos</strong>
                 <span>
-                  {tournament && room.settings.format === "hand"
-                    ? `Need ${entrantCount * 10} for ${entrantCount} players. No overlapping hands.`
-                    : "Pick from the catalogue or paste a YouTube link."}
+                  {tournament && entrantCount < 2
+                    ? "A Clash needs at least two players. Send a friend the invite link; you can deal as soon as they join."
+                    : tournament &&
+                        room.settings.format === "hand" &&
+                        capacity < entrantCount * 10
+                      ? `Need ${entrantCount * 10} for ${entrantCount} players. Widen the length in Adjust rules, or switch to Bring a favourite.`
+                      : tournament && room.settings.format === "hand"
+                        ? `Need ${entrantCount * 10} for ${entrantCount} players. No overlapping hands.`
+                        : "Pick from the catalogue or paste a YouTube link."}
                 </span>
               </div>
               {host ? (
                 <div className="lobby-actions">
+                  {/* Alone in a Clash, the useful next step is inviting someone. */}
+                  {tournament && entrantCount < 2 ? (
+                    <button
+                      className="button coral"
+                      data-sfx="pop"
+                      onClick={copy}
+                    >
+                      {copied ? <Check size={18} /> : <Copy size={18} />}
+                      {copied ? "Link copied!" : "Invite a challenger"}
+                    </button>
+                  ) : null}
                   <button
-                    className="button coral"
+                    className={`button ${tournament && entrantCount < 2 ? "outline" : "coral"}`}
                     onClick={() => (tournament ? send("deal") : next())}
                     disabled={
                       tournament &&
@@ -979,60 +1025,6 @@ function CandidatePicker({
           Next
         </button>
       </div>
-    </div>
-  );
-}
-// Slides up over the bottom of the picture when voting unlocks, so the page never moves.
-function RateOverlay({
-  open,
-  mine,
-  average,
-  onRate,
-}: {
-  open: boolean;
-  mine?: number;
-  average?: number;
-  onRate: (score: number) => void;
-}) {
-  // Once rated, the faces fold into a small badge so the clip stays visible.
-  const [folded, setFolded] = useState(!!mine);
-  useEffect(() => {
-    if (open) sfx("ding");
-  }, [open]);
-  if (!open) return null;
-  const chosen = mine ? LAUGHS[mine - 1] : undefined;
-  if (folded && chosen)
-    return (
-      <button
-        className="rate-badge"
-        data-sfx="tick"
-        onClick={() => setFolded(false)}
-        aria-label={`You rated it ${chosen}. Change your rating`}
-      >
-        <LaughFace level={mine!} />
-        <span>{chosen}</span>
-        {average !== undefined ? <b>Room {average.toFixed(1)}</b> : null}
-      </button>
-    );
-  return (
-    <div className="screen-overlay rate-overlay">
-      <span className="rate-label">
-        <strong>How funny?</strong>
-        <small>
-          {average !== undefined
-            ? `Room says ${average.toFixed(1)} / 5`
-            : mine
-              ? "Change it any time"
-              : "Tap a face"}
-        </small>
-      </span>
-      <RatingFaces
-        mine={mine}
-        onRate={(score) => {
-          onRate(score);
-          setFolded(true);
-        }}
-      />
     </div>
   );
 }

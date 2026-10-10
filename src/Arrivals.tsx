@@ -10,7 +10,7 @@ import {
 import { Player } from "./Player";
 import { authed, request } from "./api";
 import { Report } from "./Catalogue";
-import { LAUGHS, LaughFace, RatingFaces } from "./Faces";
+import { LAUGHS, LaughFace, RateOverlay, typing } from "./Faces";
 import { revealPlayer } from "./presentation";
 import type { Video } from "../shared/model";
 
@@ -36,6 +36,7 @@ export function Arrivals() {
     [owner, setOwner] = useState(false),
     [hideKept, setHideKept] = useState(false),
     [watched, setWatched] = useState<Set<string>>(new Set()),
+    [broken, setBroken] = useState<Set<string>>(new Set()),
     [busy, setBusy] = useState(false);
   const stage = useRef<HTMLElement>(null);
   async function load(offset: number) {
@@ -116,10 +117,25 @@ export function Arrivals() {
       setBusy(false);
     }
   }
+  // Arrow keys step through the list.
+  const step = useRef<(by: number) => void>(() => {});
+  step.current = (by) => {
+    const next = position + by;
+    if (next >= 0 && next < shown.length) choose(next);
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      if (e.key === "ArrowRight") step.current(1);
+      else if (e.key === "ArrowLeft") step.current(-1);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
   const canRate = !!video && (watched.has(video.id) || !!video.mine);
   return (
     <>
-      <section className="page-heading review-heading">
+      <section className="page-heading compact review-heading">
         <div>
           <span className="sticker-tag teal">
             NEW ARRIVALS · FRESH EVERY THREE HOURS
@@ -127,7 +143,7 @@ export function Arrivals() {
           <h1>
             Hot off the conveyor.
             <br />
-            <span className="pop teal">Are they any good?</span>
+            <span className="pop teal">Any good?</span>
           </h1>
           <p>
             The newest clips our collector found, newest first. Watch one to the
@@ -165,7 +181,7 @@ export function Arrivals() {
                   <ChevronLeft size={16} /> Previous
                 </button>
                 <button
-                  className={`button small ${video.mine ? "coral nudge" : "coral"}`}
+                  className={`button small coral ${video.mine || broken.has(video.id) ? "nudge" : ""}`}
                   disabled={position === shown.length - 1}
                   onClick={() => choose(position + 1)}
                 >
@@ -177,6 +193,15 @@ export function Arrivals() {
               video={video}
               privateView
               onEnded={() => setWatched((set) => new Set(set).add(video.id))}
+              onError={() => setBroken((set) => new Set(set).add(video.id))}
+              overlay={
+                <RateOverlay
+                  key={video.id}
+                  open={canRate}
+                  mine={video.mine}
+                  onRate={rate}
+                />
+              }
             />
             <div className="clip-heading">
               <div>
@@ -190,23 +215,16 @@ export function Arrivals() {
               </div>
               <Report video={video} />
             </div>
-            <div className={`arrival-rate ${canRate ? "open" : ""}`}>
-              <span className="rate-label">
-                <strong>How funny?</strong>
-                <small>
-                  {video.mine
-                    ? `You said “${LAUGHS[video.mine - 1]}”. Change it any time.`
-                    : canRate
-                      ? "Tap a face."
-                      : "Watch it to the end to rate."}
-                </small>
-              </span>
-              <RatingFaces
-                mine={video.mine}
-                disabled={!canRate}
-                onRate={rate}
-              />
-            </div>
+            <p className="arrival-status" role="status">
+              {broken.has(video.id) && !video.mine
+                ? "This one won’t play. Skip to the next clip."
+                : video.mine
+                  ? `You said “${LAUGHS[video.mine - 1]}”. Tap the badge on the screen to change it.`
+                  : canRate
+                    ? "Rate it on the screen: tap a face or press 1 to 5."
+                    : "Watch to the end and the faces pop up on the screen."}{" "}
+              <span>Use ← → to move between clips.</span>
+            </p>
             {owner ? (
               <div className="owner-bar">
                 <span className="sticker-tag grape">

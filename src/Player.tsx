@@ -72,6 +72,7 @@ export function Player({
   callbacks.current = { onReady, onEnded, onError };
   const [enabled, setEnabled] = useState(canAutostart),
     [blocked, setBlocked] = useState(false),
+    [failed, setFailed] = useState(false),
     [soundBlocked, setSoundBlocked] = useState(false),
     [playing, setPlaying] = useState(false),
     [done, setDone] = useState(false),
@@ -103,6 +104,7 @@ export function Player({
     setProgress(0);
     setPlaying(false);
     setBlocked(false);
+    setFailed(false);
     setSoundBlocked(false);
     setDrift(false);
   }, [video?.id, roundId]);
@@ -212,8 +214,9 @@ export function Player({
               setSoundBlocked(true);
             } else setBlocked(true);
           },
+          // Removed, private or not allowed on other sites: tapping won't help.
           onError: () => {
-            setBlocked(true);
+            setFailed(true);
             callbacks.current.onError?.();
           },
         },
@@ -485,7 +488,12 @@ export function Player({
           </button>
         ) : null}
         {overlay}
-        {blocked ? (
+        {failed ? (
+          <div className="player-notice failed" role="status">
+            <AlertCircle size={18} /> This clip won’t play here. It may have
+            been removed or blocked from other sites.
+          </div>
+        ) : blocked ? (
           <div className="player-notice">
             <AlertCircle size={18} /> Playback needs your attention.{" "}
             <button onClick={play}>Tap to play</button>
