@@ -69,6 +69,25 @@ Found by YouTube playlist searches for regret-style, shitpost, classic, surreal 
 
 Active non-seed sources still pass the popularity floor. Considered and skipped: "Shitpost Status" (every video has the same title), meme-template lists (raw clips for editing), cursed and uncanny lists (horror tone, mostly long), and vine-creator lists that are mostly long compilations. Retired by hand the same day: "Wubbzy perfectly cut screams" (long fan compilations of a preschool show) and "Haiku in many languages" (literal poetry readings).
 
+## Vetted additions, 11 October 2026
+
+By 11 October the English/unknown pool held 3,525 clips, 312 short of 80 per length. The gaps were at the extremes: 1s (2 clips), 2s (15), 3s (43) and 24–29s (51–71 each). Playlist searches aimed at those bands were measured on each playlist's first page (up to 100 items) before adding.
+
+| Playlist                                                                                                                    | Videos | ≤30s | 1–3s | 24–30s | Added as                              |
+| --------------------------------------------------------------------------------------------------------------------------- | ------ | ---- | ---- | ------ | ------------------------------------- |
+| [The Shortest Video on Youtube Series](https://www.youtube.com/playlist?list=PL1EBE78CC528B52E8)                            | 1,004  | 100% | 100  | 0      | Active                                |
+| [Short Videos](https://www.youtube.com/playlist?list=PL9FUXHTBubp-_e0wyNu1jfVVJ2QVAi5NW)                                    | 315    | 99%  | 12   | 10     | Active                                |
+| [Laughter Is All We Have Left. 450 funny videos under 30 seconds](https://www.youtube.com/playlist?list=PL0742AA9A177449BD) | 441    | 88%  | 1    | 16     | Active                                |
+| [Short funny videos](https://www.youtube.com/playlist?list=PLPPomK5QKeyWV7PYC9s-PxrDhVIDpt4Oe)                              | 120    | 63%  | 3    | 8      | Active                                |
+| [Best YLYL Videos](https://www.youtube.com/playlist?list=PL6WHJUJ5a3FmDPxntvFlzU_v_kKkSOQDs)                                | 72     | 92%  | 6    | 1      | Active                                |
+| [YLYL memes](https://www.youtube.com/playlist?list=PLLtv6Pp4ZKTX0R6BookgcaIiUz3Uyp7BM)                                      | 91     | 87%  | 7    | 2      | Active                                |
+| [Best vines of all time](https://www.youtube.com/playlist?list=PLM8pQyIC00Q-sK_q-W1rMBC4dgQgiVc1y)                          | 87     | 99%  | 1    | 0      | Trial (mostly 4–15s, already covered) |
+| [Funny 20 second videos](https://www.youtube.com/playlist?list=PLp0Zrc_iiRznisCOlebIg0mven-z9CWom)                          | 40     | 76%  | 1    | 3      | Trial                                 |
+
+One clip in the "Laughter" playlist with a racial slur in its title (`-wuvMnkyPkE`) was blocked before import. Active non-seed sources still pass the popularity floor. Considered and skipped: perfectly-cut-screams lists (mostly long compilations despite the name), "1 second of…" animation series (the videos are minutes long), meme sound-effect and template lists (raw clips for editing), and SML-themed lists.
+
+Probation is at its cap with several automatically found trial sources that look off-taste (for example Skibidi Toilet bloopers, Sprunki and "Countryhumans react" playlists). They were left for the owner to retire from Admin → Sources.
+
 ## Earlier source audits
 
 ### Requested channel audit, 7 October 2026
