@@ -84,6 +84,35 @@ export function absentSince(s: RoomState, id: string) {
   const m = s.members.find((m) => m.id === id);
   return m && !m.connected && m.disconnectedAt ? m.disconnectedAt : undefined;
 }
+// When the room next needs to wake up, or undefined if never. Only future times
+// count: anything already due was handled by tick(), and an overdue time tick can't
+// act on (say every viewer has left mid-clip) must never make the alarm spin. Failed
+// rating syncs retry with backoff rather than every few seconds forever.
+export function nextWake(s: RoomState, now: number, outboxRetries = 0) {
+  const retry = s.outbox.length
+    ? now + Math.min(300000, 5000 * 2 ** outboxRetries)
+    : Infinity;
+  if (s.closed) return Number.isFinite(retry) ? retry : undefined;
+  const times = [s.lastActive + 86400001, retry];
+  if (s.phase === "countdown" && s.round?.startedAt)
+    times.push(s.round.startedAt);
+  if (s.voteDeadline) times.push(s.voteDeadline);
+  const host = s.members.find((m) => m.id === s.host);
+  if (
+    host &&
+    !host.connected &&
+    host.disconnectedAt &&
+    s.members.some((m) => m.connected && !m.spectator)
+  )
+    times.push(host.disconnectedAt + 30001);
+  if (s.round && ["ready", "playing", "rating"].includes(s.phase))
+    for (const id of s.round.expected) {
+      const since = absentSince(s, id);
+      if (since !== undefined) times.push(since + DROP_ABSENT_AFTER + 1);
+    }
+  const due = Math.min(...times.filter((t) => t > now));
+  return Number.isFinite(due) ? Math.max(due, now + 250) : undefined;
+}
 function dropAbsent(s: RoomState, now: number) {
   const r = s.round;
   if (!r || !["ready", "playing", "rating"].includes(s.phase)) return;

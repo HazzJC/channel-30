@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { command, join, newRoom, roomView, tick } from "../shared/game";
+import {
+  command,
+  join,
+  newRoom,
+  nextWake,
+  roomView,
+  tick,
+} from "../shared/game";
 import {
   DEFAULT_SETTINGS,
   eligible,
@@ -509,5 +516,47 @@ describe("vote to skip", () => {
     expect(() => act(s, "p1", "skip", { roundId: s.round!.id })).toThrow(
       /decided by votes/,
     );
+  });
+});
+
+describe("room alarms stay within the free tier", () => {
+  it("never wakes for an overdue check it cannot act on, such as every viewer leaving mid-clip", () => {
+    const s = setup(2);
+    s.settings.mode = "browse";
+    act(s, "p0", "next", { videoId: videos[19].id });
+    const now = Date.now(),
+      roundId = s.round!.id;
+    for (const id of ["p0", "p1"]) act(s, id, "ready", { roundId }, now);
+    tick(s, now + 4000);
+    for (const m of s.members) {
+      m.connected = false;
+      m.disconnectedAt = now + 5000;
+    }
+    const later = now + 60000;
+    tick(s, later); // nobody left to keep: nothing changes
+    const wake = nextWake(s, later)!;
+    // Only the 24-hour expiry remains: no tight loop of instant re-alarms.
+    expect(wake).toBe(s.lastActive + 86400001);
+  });
+  it("wakes for real upcoming events, and backs off failed rating syncs", () => {
+    const s = setup(2);
+    s.settings.mode = "browse";
+    act(s, "p0", "next", { videoId: videos[19].id });
+    const now = Date.now(),
+      roundId = s.round!.id;
+    for (const id of ["p0", "p1"]) act(s, id, "ready", { roundId }, now);
+    expect(nextWake(s, now)).toBe(s.round!.startedAt);
+    s.outbox.push({
+      id: "e",
+      guestId: "p0",
+      videoId: videos[19].id,
+      score: 4,
+      sessionId: s.id,
+      at: now,
+    });
+    s.phase = "rating";
+    expect(nextWake(s, now, 0)).toBe(now + 5000);
+    expect(nextWake(s, now, 3)).toBe(now + 40000);
+    expect(nextWake(s, now, 20)).toBe(now + 300000);
   });
 });

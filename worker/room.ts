@@ -1,9 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  absentSince,
   command,
-  DROP_ABSENT_AFTER,
   newRoom,
+  nextWake,
   join,
   roomView,
   skipWouldPass,
@@ -20,46 +19,41 @@ import { json, type Env } from "./env";
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 export class WatchRoom extends DurableObject<Env> {
   private state?: RoomState;
+  // Free-tier Durable Objects allow 100,000 rows written a day, so storage is only
+  // touched when something actually changed. "saved" is the last state written,
+  // "alarmAt" the alarm already set, and socket tickets (valid for 30s) are
+  // remembered in memory rather than stored.
+  private saved = "";
+  private alarmAt = 0;
+  private retries = 0;
+  private resultsSaved = false;
+  private tickets = new Map<string, number>();
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       this.state = await ctx.storage.get<RoomState>("state");
+      this.saved = this.state ? JSON.stringify(this.state) : "";
+      this.alarmAt = (await ctx.storage.getAlarm()) || 0;
     });
   }
+  /** Writes the state if it changed and returns whether it did. */
   private async persist() {
-    if (!this.state) return;
-    await this.ctx.storage.put("state", this.state);
+    if (!this.state) return false;
+    const json = JSON.stringify(this.state);
+    const changed = json !== this.saved;
+    if (changed) {
+      await this.ctx.storage.put("state", this.state);
+      this.saved = json;
+    }
     await this.schedule();
+    return changed;
   }
   private async schedule() {
     if (!this.state) return;
-    const s = this.state;
-    if (s.closed) {
-      if (s.outbox.length) await this.ctx.storage.setAlarm(Date.now() + 5000);
-      return;
-    }
-    const times = [s.lastActive + 86400001];
-    if (s.phase === "countdown" && s.round?.startedAt)
-      times.push(s.round.startedAt);
-    if (s.voteDeadline) times.push(s.voteDeadline);
-    const host = s.members.find((m) => m.id === s.host);
-    if (
-      host &&
-      !host.connected &&
-      host.disconnectedAt &&
-      s.members.some((m) => m.connected && !m.spectator)
-    )
-      times.push(host.disconnectedAt + 30001);
-    // Wake up to stop waiting for viewers who dropped out mid-round.
-    if (s.round && ["ready", "playing", "rating"].includes(s.phase))
-      for (const id of s.round.expected) {
-        const since = absentSince(s, id);
-        if (since !== undefined) times.push(since + DROP_ABSENT_AFTER + 1);
-      }
-    if (s.outbox.length) times.push(Date.now() + 5000);
-    await this.ctx.storage.setAlarm(
-      Math.max(Date.now() + 100, Math.min(...times)),
-    );
+    const at = nextWake(this.state, Date.now(), this.retries);
+    if (!at || at === this.alarmAt) return;
+    await this.ctx.storage.setAlarm(at);
+    this.alarmAt = at;
   }
   private broadcast() {
     if (!this.state) return;
@@ -109,10 +103,13 @@ export class WatchRoom extends DurableObject<Env> {
         return json({ error: "Join this room first." }, 403);
       if (path === "/snapshot") return json(roomView(this.state, guest));
       if (path === "/ws") {
-        const nonce = request.headers.get("X-Ticket-Nonce")!;
-        if (await this.ctx.storage.get(`ticket:${nonce}`))
+        const nonce = request.headers.get("X-Ticket-Nonce")!,
+          now = Date.now();
+        for (const [key, at] of this.tickets)
+          if (now - at > 60000) this.tickets.delete(key);
+        if (this.tickets.has(nonce))
           return json({ error: "Ticket already used." }, 401);
-        await this.ctx.storage.put(`ticket:${nonce}`, Date.now());
+        this.tickets.set(nonce, now);
         const pair = new WebSocketPair();
         const client = pair[0],
           server = pair[1];
@@ -215,9 +212,10 @@ export class WatchRoom extends DurableObject<Env> {
           () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296,
         );
         this.state = next;
+        // One write per action: publish any ratings first, then save once.
+        await this.flush();
         await this.persist();
         this.broadcast();
-        await this.flush();
       } catch (e) {
         socket.send(
           JSON.stringify({ type: "error", error: (e as Error).message }),
@@ -231,13 +229,14 @@ export class WatchRoom extends DurableObject<Env> {
       try {
         await publishRating(this.env, this.state.outbox[0]);
         this.state.outbox.shift();
-        await this.ctx.storage.put("state", this.state);
+        this.retries = 0;
       } catch {
-        await this.schedule();
+        this.retries++;
         break;
       }
     }
-    if (this.state.phase === "complete") {
+    if (this.state.phase === "complete" && !this.resultsSaved) {
+      this.resultsSaved = true;
       await this.env.DB.prepare(
         "INSERT INTO room_results(id,value,at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value",
       )
@@ -288,6 +287,7 @@ export class WatchRoom extends DurableObject<Env> {
   }
   async alarm() {
     await this.ctx.blockConcurrencyWhile(async () => {
+      this.alarmAt = 0; // this alarm has fired
       if (!this.state) return;
       tick(this.state, Date.now(), random);
       await this.flush();
@@ -298,29 +298,30 @@ export class WatchRoom extends DurableObject<Env> {
         this.state = undefined;
         return;
       }
-      const tickets = await this.ctx.storage.list<number>({
-        prefix: "ticket:",
-      });
-      for (const [key, at] of tickets)
-        if (Date.now() - at > 60000) await this.ctx.storage.delete(key);
-      await this.persist();
-      this.broadcast();
+      if (await this.persist()) this.broadcast();
     });
   }
 }
+// Per-minute counters kept in memory: rate limiting is best effort, and storing a
+// row for every checked request used up the free tier's daily write allowance.
 export class RateLimiter extends DurableObject<Env> {
+  private minute = 0;
+  private counts = new Map<string, number>();
   async fetch(req: Request) {
     const { action, limit } = (await req.json()) as {
       action: string;
       limit: number;
     };
-    const key = `${action}:${Math.floor(Date.now() / 60000)}`;
-    const count = ((await this.ctx.storage.get<number>(key)) || 0) + 1;
-    await this.ctx.storage.put(key, count);
-    if (!(await this.ctx.storage.getAlarm()))
-      await this.ctx.storage.setAlarm(Date.now() + 120000);
+    const minute = Math.floor(Date.now() / 60000);
+    if (minute !== this.minute) {
+      this.minute = minute;
+      this.counts.clear();
+    }
+    const count = (this.counts.get(action) || 0) + 1;
+    this.counts.set(action, count);
     return json({ allowed: count <= limit }, count <= limit ? 200 : 429);
   }
+  // Clears counters stored by the previous version, once.
   async alarm() {
     await this.ctx.storage.deleteAll();
   }
