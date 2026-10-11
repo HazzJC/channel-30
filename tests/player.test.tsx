@@ -62,15 +62,15 @@ async function enable() {
   });
   act(() => options.events.onReady());
 }
-it("qualifies at 27/30s without receiving YouTube's ended event and leaves the outro playing", async () => {
+it("qualifies halfway through a 30s clip without receiving YouTube's ended event and leaves the rest playing", async () => {
   const ready = vi.fn();
   await render({ startAt: 100000, onEnded: ready });
   await enable();
   act(() => options.events.onStateChange({ data: 1 }));
-  position = 26.9;
-  act(() => vi.advanceTimersByTime(26900));
+  position = 14.9;
+  act(() => vi.advanceTimersByTime(14900));
   expect(ready).not.toHaveBeenCalled();
-  position = 27;
+  position = 15;
   act(() => vi.advanceTimersByTime(100));
   expect(ready).toHaveBeenCalledTimes(1);
   expect(mount.textContent).toContain("Viewing threshold reached");
@@ -95,7 +95,7 @@ it("ignores manual playback before a shared round starts, then waits for the ser
   expect(ready).not.toHaveBeenCalled();
   const startAt = Date.now() + 3000;
   await render({ onEnded: ready, startAt });
-  act(() => vi.advanceTimersByTime(29900));
+  act(() => vi.advanceTimersByTime(17900));
   expect(ready).not.toHaveBeenCalled();
   act(() => vi.advanceTimersByTime(100));
   expect(ready).toHaveBeenCalledTimes(1);

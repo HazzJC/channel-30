@@ -3035,6 +3035,17 @@ footer::before {
   pointer-events: auto;
   animation: toast-in 0.35s var(--boing) both;
 }
+.toast.auto-next {
+  background: var(--teal-light);
+}
+.toast button.stay {
+  width: auto;
+  height: auto;
+  padding: 4px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 999px;
+}
 .toast.error {
   background: var(--pink-light);
 }

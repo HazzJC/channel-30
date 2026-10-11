@@ -145,6 +145,31 @@ function ConnectedRoom({ id }: { id: string }) {
   useEffect(() => {
     if (error) sfx("error");
   }, [error]);
+  // When everyone has voted, move on by itself after a short beat to see the result.
+  // The host's client sends it (only the host may change channel) and can stay put.
+  const browsing = room?.settings.mode === "browse",
+    autoKey =
+      room?.phase === "results"
+        ? browsing
+          ? `r:${room.round?.id}`
+          : `m:${room.matchIndex}:${room.matchClip}:${room.matches[room.matchIndex]?.winner || ""}`
+        : "",
+    autoDelay = browsing ? 3000 : 6000,
+    isHost = !!room && room.host === guestId,
+    nextRef = useRef<() => void>(() => {});
+  const [stay, setStay] = useState(""),
+    [autoAt, setAutoAt] = useState(0);
+  useEffect(() => {
+    setAutoAt(autoKey ? Date.now() + autoDelay : 0);
+  }, [autoKey]);
+  useEffect(() => {
+    if (!autoKey || !isHost || stay === autoKey) return;
+    const t = setTimeout(
+      () => (browsing ? nextRef.current() : send("advance")),
+      autoDelay,
+    );
+    return () => clearTimeout(t);
+  }, [autoKey, isHost, stay]);
   // Phase stings: a whoosh as cards or ballots arrive, a fanfare for the champion.
   const phase = room?.phase;
   useEffect(() => {
@@ -266,6 +291,7 @@ function ConnectedRoom({ id }: { id: string }) {
     }
     send("next", { target });
   };
+  nextRef.current = next;
   const startDelay = round?.startedAt
     ? Math.max(0, Math.ceil((round.startedAt - clock - offset) / 1000))
     : 0;
@@ -327,6 +353,27 @@ function ConnectedRoom({ id }: { id: string }) {
             <Toast key={room.notice + (room.round?.id || "")} tone="notice">
               {room.notice}
             </Toast>
+          ) : null}
+          {autoKey && stay !== autoKey ? (
+            <div className="toast notice auto-next" role="status">
+              <span>
+                {tournament
+                  ? match?.winner
+                    ? "Next match"
+                    : "Next contender"
+                  : "Next clip"}{" "}
+                in {Math.max(0, Math.ceil((autoAt - clock) / 1000))}s
+              </span>
+              {host ? (
+                <button
+                  className="stay"
+                  data-sfx="tick"
+                  onClick={() => setStay(autoKey)}
+                >
+                  Stay here
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>,
         document.body,

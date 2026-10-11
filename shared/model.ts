@@ -283,7 +283,11 @@ export function ruleLabel(r: LengthRule) {
 export function rank(sum: number, count: number) {
   return (sum + 30) / (count + 10);
 }
-// Clips <=2s need their full runtime; longer clips may leave an outro unwatched.
+// When a viewer has watched enough to vote. Clips <=2s need their full runtime;
+// up to 10s they may leave a short outro unwatched; from 10s up voting opens halfway
+// (never before 8s), so long clips don't make the room wait for the punchline twice.
 export function votingTime(duration: number) {
-  return duration <= 2 ? duration : duration - Math.max(2, duration * 0.1);
+  if (duration <= 2) return duration;
+  if (duration <= 10) return duration - Math.max(2, duration * 0.1);
+  return Math.max(8, duration * 0.5);
 }

@@ -310,9 +310,11 @@ describe("watchparty lifecycle", () => {
     [2, 2],
     [3, 1],
     [10, 8],
-    [20, 18],
-    [30, 27],
-    [10.4, 8.4],
+    [20, 10],
+    [30, 15],
+    [10.4, 8],
+    [16, 8],
+    [11, 8],
   ])
     it(`unlocks a ${duration}s clip at ${threshold}s without an end event`, () => {
       const s = setup();
