@@ -20,6 +20,7 @@ import { Admin } from "./Admin";
 import { authed, navigate, request } from "./api";
 import { Logo, LogoIntro } from "./Brand";
 import { setMuted, sfx, useMuted } from "./sound";
+import { setTheme, useTheme } from "./themeMode";
 // "tournament" was the old home of the knockout; keep old links working.
 const currentRoute = () => {
   const hash = location.hash.slice(1);
@@ -93,6 +94,7 @@ export default function App() {
           </a>
         </nav>
         <div className="header-actions">
+          <LightSwitch />
           <SoundToggle />
           <button
             className="button outline small"
@@ -316,6 +318,29 @@ function SoundToggle() {
       }}
     >
       {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+    </button>
+  );
+}
+
+// Dark mode as an actual light switch: flip it down to turn the lights off.
+function LightSwitch() {
+  const on = useTheme() === "light";
+  return (
+    <button
+      className="light-switch"
+      role="switch"
+      aria-checked={on}
+      aria-label="Lights"
+      title={on ? "Turn the lights off (dark mode)" : "Turn the lights on"}
+      onClick={() => setTheme(on ? "dark" : "light")}
+    >
+      <span className="switch-plate" aria-hidden="true">
+        <i className="switch-rocker" />
+      </span>
+      <span className="switch-label" aria-hidden="true">
+        <small>Lights</small>
+        {on ? "On" : "Off"}
+      </span>
     </button>
   );
 }

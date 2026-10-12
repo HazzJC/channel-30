@@ -16,6 +16,20 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Titan+One&display=swap"
     />
+    <script>
+      // Apply the saved light/dark choice before first paint, so nothing flashes.
+      (function () {
+        var t = null;
+        try {
+          t = localStorage.getItem("cc:theme");
+        } catch (e) {}
+        if (t !== "light" && t !== "dark")
+          t = matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
     <title>Clip Clash — Tiny clips. Big showdowns.</title>
   </head>
   <body>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  SkipForward,
   ChevronLeft,
   ChevronRight,
   ListVideo,
@@ -117,11 +118,20 @@ export function Arrivals() {
       setBusy(false);
     }
   }
+  // Next clip, fetching the next page when you reach the end of the list.
+  async function goNext() {
+    if (position < shown.length - 1) choose(position + 1);
+    else if (more && !loading) {
+      await load(videos.length);
+      setIndex(position + 1);
+    }
+  }
   // Arrow keys step through the list.
   const step = useRef<(by: number) => void>(() => {});
   step.current = (by) => {
     const next = position + by;
-    if (next >= 0 && next < shown.length) choose(next);
+    if (by > 0) void goNext();
+    else if (next >= 0) choose(next);
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -146,9 +156,8 @@ export function Arrivals() {
             <span className="pop teal">Any good?</span>
           </h1>
           <p>
-            The newest clips our collector found, newest first. Watch one to the
-            end, give it a face, and report anything that doesn’t belong. Your
-            ratings shape the Hall of Fame and what Surf serves up.
+            The newest clips our collector found. Watch to the end, pick a face,
+            report anything off. Your ratings shape the Hall of Fame and Surf.
           </p>
         </div>
       </section>
@@ -182,8 +191,8 @@ export function Arrivals() {
                 </button>
                 <button
                   className={`button small coral ${video.mine || broken.has(video.id) ? "nudge" : ""}`}
-                  disabled={position === shown.length - 1}
-                  onClick={() => choose(position + 1)}
+                  disabled={position === shown.length - 1 && !more}
+                  onClick={goNext}
                 >
                   Next clip <ChevronRight size={16} />
                 </button>
@@ -194,6 +203,18 @@ export function Arrivals() {
               privateView
               onEnded={() => setWatched((set) => new Set(set).add(video.id))}
               onError={() => setBroken((set) => new Set(set).add(video.id))}
+              controls={
+                <button
+                  className={`tv-control next ${video.mine || broken.has(video.id) ? "nudge" : ""}`}
+                  disabled={position === shown.length - 1 && !more}
+                  onClick={goNext}
+                  aria-label="Next clip"
+                  title="Next clip (→)"
+                >
+                  <SkipForward size={18} fill="currentColor" />
+                  <span>NEXT</span>
+                </button>
+              }
               overlay={
                 <RateOverlay
                   key={video.id}

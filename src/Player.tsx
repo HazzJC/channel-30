@@ -5,9 +5,18 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Play, RotateCcw, Volume2, AlertCircle, Pause } from "lucide-react";
+import {
+  Play,
+  RotateCcw,
+  Volume2,
+  AlertCircle,
+  Pause,
+  Maximize2,
+  Minimize2,
+} from "lucide-react";
 import { TvSet } from "./Brand";
 import { sfx } from "./sound";
+import { setTheatre, useTheatre } from "./theatre";
 import { votingTime, type Video } from "../shared/model";
 type Props = {
   video?: Video;
@@ -340,9 +349,25 @@ export function Player({
       player.current?.playVideo();
     }
   }
+  // Theatre: the whole TV takes the window, with everything drawn on it (rating
+  // faces, countdown, ballot, panel buttons) still working. Esc steps back out.
+  const theatre = useTheatre(),
+    staged = theatre && !!video;
+  useEffect(() => {
+    if (!staged) return;
+    document.documentElement.classList.add("staged");
+    const exit = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTheatre(false);
+    };
+    addEventListener("keydown", exit);
+    return () => {
+      document.documentElement.classList.remove("staged");
+      removeEventListener("keydown", exit);
+    };
+  }, [staged]);
   return (
     <div
-      className={`player-shell ${video?.demo ? "simulated" : ""} ${playing ? "is-playing" : ""}`}
+      className={`player-shell ${video?.demo ? "simulated" : ""} ${playing ? "is-playing" : ""} ${staged ? "staged" : ""}`}
       style={{ "--turn": `${Math.round(progress * 300)}deg` } as CSSProperties}
     >
       <TvSet
@@ -357,6 +382,19 @@ export function Player({
               {video ? `${String(video.bucket).padStart(2, "0")}s` : "--s"}
             </span>
             {controls}
+            {video ? (
+              <button
+                className="tv-control"
+                aria-pressed={staged}
+                onClick={() => setTheatre(!staged)}
+                aria-label="Theatre mode"
+                data-sfx="whoosh"
+                title={staged ? "Leave theatre mode (Esc)" : "Theatre mode"}
+              >
+                {staged ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+                <span>THEATRE</span>
+              </button>
+            ) : null}
           </>
         }
         console={
@@ -500,6 +538,23 @@ export function Player({
           </div>
         ) : null}
       </TvSet>
+      {staged && video ? (
+        <div className="stage-caption">
+          <span>
+            <strong>{video.title}</strong>
+            <small>
+              {video.creator} · {video.duration}s
+            </small>
+          </span>
+          <button
+            className="stage-exit"
+            data-sfx="whoosh"
+            onClick={() => setTheatre(false)}
+          >
+            <Minimize2 size={15} /> Leave theatre <kbd>Esc</kbd>
+          </button>
+        </div>
+      ) : null}
       {!privateView && video ? (
         <p className="playback-hint" aria-live="polite">
           {done

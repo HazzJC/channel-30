@@ -7,7 +7,6 @@ import {
   Copy,
   Crown,
   Link as LinkIcon,
-  Maximize2,
   RotateCcw,
   Shuffle,
   SkipForward,
@@ -19,7 +18,6 @@ import {
   ThumbsDown,
 } from "lucide-react";
 import { authed, request } from "./api";
-import { revealPlayer } from "./presentation";
 import { ruleLabel, type LengthRule, type Video } from "../shared/model";
 import { LengthRange } from "./LengthRange";
 import { useRoom } from "./useRoom";
@@ -110,38 +108,10 @@ function ConnectedRoom({ id }: { id: string }) {
     [capacity, setCapacity] = useState(0),
     [configOpen, setConfigOpen] = useState(false),
     [rule, setRule] = useState<LengthRule>({ kind: "max", min: 1, max: 30 }),
-    [format, setFormat] = useState<"hand" | "favourite">("hand"),
-    [theatre, setTheatre] = useState(() => {
-      try {
-        return localStorage.getItem("cc:theatre") === "1";
-      } catch {
-        return false;
-      }
-    });
+    [format, setFormat] = useState<"hand" | "favourite">("hand");
   const screen = useRef<HTMLDivElement>(null);
-  // Theatre mode only dims the lights while a clip is actually on screen.
   const onScreen =
-      !!room?.round && room.phase !== "lobby" && room.phase !== "draft",
-    lightsDown = theatre && onScreen;
-  useEffect(() => {
-    try {
-      localStorage.setItem("cc:theatre", theatre ? "1" : "0");
-    } catch {
-      /* the preference just won't persist */
-    }
-  }, [theatre]);
-  useEffect(() => {
-    if (!lightsDown) return;
-    document.body.classList.add("theatre");
-    const exit = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTheatre(false);
-    };
-    window.addEventListener("keydown", exit);
-    return () => {
-      document.body.classList.remove("theatre");
-      window.removeEventListener("keydown", exit);
-    };
-  }, [lightsDown]);
+    !!room?.round && room.phase !== "lobby" && room.phase !== "draft";
   useEffect(() => {
     if (error) sfx("error");
   }, [error]);
@@ -307,7 +277,7 @@ function ConnectedRoom({ id }: { id: string }) {
   const champ = room.entries.find((e) => e.id === room.champion);
   return (
     <div
-      className={`broadcast-room phase-${room.phase} ${onScreen ? "on-air" : ""} ${onScreen || room.phase === "draft" ? "compact-head" : ""} ${lightsDown ? "theatre" : ""}`}
+      className={`broadcast-room phase-${room.phase} ${onScreen ? "on-air" : ""} ${onScreen || room.phase === "draft" ? "compact-head" : ""}`}
     >
       <div className="room-header">
         <div>
@@ -662,26 +632,6 @@ function ConnectedRoom({ id }: { id: string }) {
                         </span>
                       </button>
                     ) : null}
-                    <button
-                      className="tv-control"
-                      aria-pressed={theatre}
-                      onClick={() => {
-                        // The one time the page moves for you: you asked for the big screen.
-                        if (!theatre)
-                          requestAnimationFrame(() =>
-                            revealPlayer(screen.current),
-                          );
-                        setTheatre(!theatre);
-                      }}
-                      aria-label="Theatre mode"
-                      data-sfx="whoosh"
-                      title={
-                        theatre ? "Leave theatre mode (Esc)" : "Theatre mode"
-                      }
-                    >
-                      <Maximize2 size={18} />
-                      <span>THEATRE</span>
-                    </button>
                   </>
                 }
                 onReady={() => {
