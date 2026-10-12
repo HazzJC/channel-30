@@ -38,7 +38,7 @@ function RoomGone({ reason }: { reason: string }) {
       <h1>{expired ? "This room has closed." : "We can’t find that room."}</h1>
       <p>
         {expired
-          ? "Rooms close after 24 hours without any activity. Start a fresh one and send a new link."
+          ? "Rooms close two hours after everyone leaves, or after a day without activity. Start a fresh one and send a new link."
           : "The invite link may be mistyped or very old. Check the code with whoever sent it, or start your own."}
       </p>
       <div className="lobby-actions">

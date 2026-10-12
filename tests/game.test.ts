@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   command,
+  EMPTY_ROOM_CLOSES_AFTER,
   join,
   newRoom,
   nextWake,
@@ -535,8 +536,18 @@ describe("room alarms stay within the free tier", () => {
     const later = now + 60000;
     tick(s, later); // nobody left to keep: nothing changes
     const wake = nextWake(s, later)!;
-    // Only the 24-hour expiry remains: no tight loop of instant re-alarms.
-    expect(wake).toBe(s.lastActive + 86400001);
+    // Next wake-up is the empty-room close, two hours on: no tight loop.
+    expect(wake).toBe(now + 5000 + EMPTY_ROOM_CLOSES_AFTER + 1);
+    tick(s, wake);
+    expect(s.closed).toBe(true);
+    expect(nextWake(s, wake)).toBeUndefined();
+  });
+  it("keeps a room open while anyone is still connected", () => {
+    const s = setup(2);
+    s.members[1].connected = false;
+    s.members[1].disconnectedAt = s.lastActive;
+    tick(s, s.lastActive + EMPTY_ROOM_CLOSES_AFTER + 1000);
+    expect(s.closed).toBeFalsy();
   });
   it("wakes for real upcoming events, and backs off failed rating syncs", () => {
     const s = setup(2);

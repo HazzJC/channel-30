@@ -94,6 +94,8 @@ export function nextWake(s: RoomState, now: number, outboxRetries = 0) {
     : Infinity;
   if (s.closed) return Number.isFinite(retry) ? retry : undefined;
   const times = [s.lastActive + 86400001, retry];
+  const empty = emptySince(s);
+  if (empty !== undefined) times.push(empty + EMPTY_ROOM_CLOSES_AFTER + 1);
   if (s.phase === "countdown" && s.round?.startedAt)
     times.push(s.round.startedAt);
   if (s.voteDeadline) times.push(s.voteDeadline);
@@ -247,11 +249,24 @@ function resolveVote(s: RoomState, now: number, random: () => number) {
   s.phase = "results";
   s.round = undefined;
 }
+// A room everyone has left closes after this long, rather than lingering for a day.
+export const EMPTY_ROOM_CLOSES_AFTER = 2 * 3600000;
+// The last moment anyone was in the room, or undefined while someone still is.
+export function emptySince(s: RoomState) {
+  if (s.members.some((m) => m.connected)) return undefined;
+  return Math.max(s.lastActive, ...s.members.map((m) => m.disconnectedAt || 0));
+}
 export function tick(s: RoomState, now = Date.now(), random = Math.random) {
   if (s.closed) return;
   if (now - s.lastActive > 86400000) {
     s.closed = true;
     s.notice = "This room expired after 24 hours of inactivity.";
+    return;
+  }
+  const empty = emptySince(s);
+  if (empty !== undefined && now - empty >= EMPTY_ROOM_CLOSES_AFTER) {
+    s.closed = true;
+    s.notice = "This room closed after everyone left.";
     return;
   }
   if (s.phase === "countdown" && s.round?.startedAt && now >= s.round.startedAt)

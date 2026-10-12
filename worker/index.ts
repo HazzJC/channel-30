@@ -34,6 +34,7 @@ import {
 } from "./sources";
 import { HttpError, json, type Env } from "./env";
 import { arrivals, keep, rateAlone } from "./arrivals";
+import { registerRoom, roomAllowance, storageStats, sweep } from "./objects";
 export { WatchRoom, RateLimiter } from "./room";
 async function readBody(req: Request, max = 32768) {
   if (Number(req.headers.get("Content-Length")) > max)
@@ -281,6 +282,7 @@ async function route(req: Request, env: Env) {
         quality: await quality(env),
         sources,
         rooms: results.results,
+        storage: await storageStats(env),
       });
     }
     // Lets the frontend show owner controls after Cloudflare Access sign-in.
@@ -323,6 +325,7 @@ async function route(req: Request, env: Env) {
       else throw new HttpError("Choose retire or activate.");
       return json({ ok: true });
     }
+    if (path === "/api/admin/sweep") return json(await sweep(env, 500));
     if (path === "/api/admin/keep") {
       await keep(env, data.videoId, data.kept !== false);
       return json({ ok: true });
@@ -470,21 +473,22 @@ async function route(req: Request, env: Env) {
   }
   if (path === "/api/rooms" && req.method === "POST") {
     await limited(req, env, "rooms", 5);
+    await roomAllowance(env);
     const { data } = await readBody(req);
     const settings = validateSettings(data.settings);
     const rid = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
-    return env.ROOMS.get(env.ROOMS.idFromName(rid)).fetch(
-      "https://room/create",
-      {
-        method: "POST",
-        headers: { "X-Guest-Id": id },
-        body: JSON.stringify({
-          id: rid,
-          name: String(data.name || "Guest").slice(0, 24),
-          settings,
-        }),
-      },
-    );
+    const doId = env.ROOMS.idFromName(rid);
+    const created = await env.ROOMS.get(doId).fetch("https://room/create", {
+      method: "POST",
+      headers: { "X-Guest-Id": id },
+      body: JSON.stringify({
+        id: rid,
+        name: String(data.name || "Guest").slice(0, 24),
+        settings,
+      }),
+    });
+    if (created.ok) await registerRoom(env, rid, doId.toString());
+    return created;
   }
   if (roomMatch) {
     const rid = roomMatch[1],
@@ -580,5 +584,6 @@ export default {
     invalidate();
     await curate(env);
     invalidate();
+    await sweep(env);
   },
 };

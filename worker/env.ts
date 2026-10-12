@@ -9,6 +9,8 @@ export interface Env {
   DEV_DEMO: string;
   CATALOGUE_TARGET: string;
   COVERAGE_TARGET?: string;
+  /** New rooms allowed per rolling day (free-tier write budget). */
+  ROOM_DAILY_CAP?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
   TURNSTILE_SECRET?: string;

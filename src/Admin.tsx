@@ -570,6 +570,56 @@ function Health({ data, onRefresh }: { data: any; onRefresh: () => void }) {
       <button className="button outline small" onClick={onRefresh}>
         Refresh
       </button>
+      <RoomStorage stats={data.storage} onDone={onRefresh} />
+    </div>
+  );
+}
+
+// Rooms keep their state in Durable Objects, whose free tier allows 100,000 writes
+// a day. Finished rooms tidy themselves up; this runs the same sweep on demand.
+function RoomStorage({
+  stats,
+  onDone,
+}: {
+  stats?: { roomsTracked: number; roomsToday: number; roomCap: number };
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false),
+    [result, setResult] = useState("");
+  if (!stats) return null;
+  return (
+    <div className="room-storage">
+      <h3>Room storage</h3>
+      <p>
+        {stats.roomsToday}/{stats.roomCap} rooms created in the last day ·{" "}
+        {stats.roomsTracked} rooms stored. Empty rooms close two hours after
+        everyone leaves and delete their storage overnight.
+      </p>
+      <button
+        className="button outline small"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            const r = await request<{
+              checked: number;
+              removed: number;
+              kept: number;
+            }>("/api/admin/sweep", {});
+            setResult(
+              `Checked ${r.checked} older rooms: ${r.removed} cleared, ${r.kept} still open.`,
+            );
+            onDone();
+          } catch (e) {
+            setResult((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Tidying…" : "Tidy room storage"}
+      </button>
+      {result ? <p role="status">{result}</p> : null}
     </div>
   );
 }

@@ -16,6 +16,10 @@ import {
 } from "../shared/model";
 import { pool, publishRating, decode } from "./catalogue";
 import { json, type Env } from "./env";
+// Batch saves at least this far apart; much further apart if a room is unusually busy.
+const WRITE_GAP = 2000,
+  BUSY_GAP = 15000,
+  BUSY_WRITES_PER_HOUR = 600;
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 export class WatchRoom extends DurableObject<Env> {
   private state?: RoomState;
@@ -28,6 +32,15 @@ export class WatchRoom extends DurableObject<Env> {
   private retries = 0;
   private resultsSaved = false;
   private tickets = new Map<string, number>();
+  // Write coalescing: a burst of actions (everyone pressing ready) is saved once.
+  // A room writing unusually often slows down further, and an alarm that keeps
+  // firing back-to-back is held off for a minute: belt and braces for the budget.
+  private lastWrite = 0;
+  private pending?: ReturnType<typeof setTimeout>;
+  private hour = 0;
+  private writesThisHour = 0;
+  private alarmFires: number[] = [];
+  private holdAlarmsUntil = 0;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -36,24 +49,61 @@ export class WatchRoom extends DurableObject<Env> {
       this.alarmAt = (await ctx.storage.getAlarm()) || 0;
     });
   }
-  /** Writes the state if it changed and returns whether it did. */
-  private async persist() {
+  /**
+   * Saves the state if it changed (now, or batched with other changes a moment
+   * later) and returns whether it changed. Urgent saves never wait.
+   */
+  private async persist(urgent = false) {
     if (!this.state) return false;
     const json = JSON.stringify(this.state);
     const changed = json !== this.saved;
     if (changed) {
-      await this.ctx.storage.put("state", this.state);
-      this.saved = json;
+      const now = Date.now();
+      if (Math.floor(now / 3600000) !== this.hour) {
+        this.hour = Math.floor(now / 3600000);
+        this.writesThisHour = 0;
+      }
+      const gap =
+        this.writesThisHour > BUSY_WRITES_PER_HOUR ? BUSY_GAP : WRITE_GAP;
+      const wait = this.lastWrite + gap - now;
+      if (!urgent && wait > 0) {
+        this.pending ??= setTimeout(() => {
+          this.pending = undefined;
+          void this.ctx.blockConcurrencyWhile(() => this.persist(true));
+        }, wait);
+      } else {
+        clearTimeout(this.pending);
+        this.pending = undefined;
+        await this.ctx.storage.put("state", this.state);
+        this.saved = json;
+        this.lastWrite = now;
+        this.writesThisHour++;
+      }
     }
     await this.schedule();
     return changed;
   }
   private async schedule() {
     if (!this.state) return;
-    const at = nextWake(this.state, Date.now(), this.retries);
-    if (!at || at === this.alarmAt) return;
+    const now = Date.now();
+    let at = nextWake(this.state, now, this.retries);
+    if (!at) return;
+    if (now < this.holdAlarmsUntil) at = Math.max(at, this.holdAlarmsUntil);
+    if (at === this.alarmAt) return;
     await this.ctx.storage.setAlarm(at);
     this.alarmAt = at;
+  }
+  /** Deletes everything this room stored; used once it's closed or never existed. */
+  private async erase() {
+    clearTimeout(this.pending);
+    this.pending = undefined;
+    for (const socket of this.ctx.getWebSockets())
+      socket.close(4000, "Room expired");
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.state = undefined;
+    this.saved = "";
+    this.alarmAt = 0;
   }
   private broadcast() {
     if (!this.state) return;
@@ -80,8 +130,26 @@ export class WatchRoom extends DurableObject<Env> {
         if (this.state) return json({ error: "Room already exists." }, 409);
         const b = (await request.json()) as any;
         this.state = newRoom(b.id, guest, b.name, validateSettings(b.settings));
-        await this.persist();
+        await this.persist(true);
         return json(roomView(this.state, guest));
+      }
+      if (path === "/sweep") {
+        // The daily tidy-up: a finished or empty room deletes its own storage.
+        if (this.state) tick(this.state, Date.now(), random);
+        if (!this.state || (this.state.closed && !this.state.outbox.length)) {
+          await this.erase();
+          return json({ gone: true });
+        }
+        // Still in use: drop socket-ticket keys left by the previous version.
+        const old = [
+          ...(
+            await this.ctx.storage.list({ prefix: "ticket:", limit: 512 })
+          ).keys(),
+        ];
+        for (let i = 0; i < old.length; i += 128)
+          await this.ctx.storage.delete(old.slice(i, i + 128));
+        await this.persist(true);
+        return json({ gone: false });
       }
       if (!this.state) return json({ error: "Room not found." }, 404);
       tick(this.state, Date.now(), random);
@@ -288,17 +356,20 @@ export class WatchRoom extends DurableObject<Env> {
   async alarm() {
     await this.ctx.blockConcurrencyWhile(async () => {
       this.alarmAt = 0; // this alarm has fired
+      const now = Date.now();
+      this.alarmFires = [
+        ...this.alarmFires.filter((t) => now - t < 10000),
+        now,
+      ];
+      if (this.alarmFires.length >= 5) this.holdAlarmsUntil = now + 60000;
       if (!this.state) return;
       tick(this.state, Date.now(), random);
       await this.flush();
       if (this.state.closed && !this.state.outbox.length) {
-        for (const socket of this.ctx.getWebSockets())
-          socket.close(4000, "Room expired");
-        await this.ctx.storage.deleteAll();
-        this.state = undefined;
+        await this.erase();
         return;
       }
-      if (await this.persist()) this.broadcast();
+      if (await this.persist(true)) this.broadcast();
     });
   }
 }
@@ -308,6 +379,10 @@ export class RateLimiter extends DurableObject<Env> {
   private minute = 0;
   private counts = new Map<string, number>();
   async fetch(req: Request) {
+    if (new URL(req.url).pathname === "/sweep") {
+      await this.ctx.storage.deleteAll();
+      return json({ gone: true });
+    }
     const { action, limit } = (await req.json()) as {
       action: string;
       limit: number;

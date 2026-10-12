@@ -3989,6 +3989,18 @@ body.theatre .page {
   margin: 6px 0;
   font-size: 15px;
 }
+.room-storage {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 2px dashed rgb(29 20 51 / 0.2);
+}
+.room-storage h3 {
+  font-size: 18px;
+}
+.room-storage p {
+  margin: 6px 0 10px;
+  font-size: 14px;
+}
 .health-stats {
   display: flex;
   flex-wrap: wrap;
