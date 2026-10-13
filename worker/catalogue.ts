@@ -7,13 +7,24 @@ import {
   type RatingEvent,
 } from "../shared/model";
 import { HttpError, type Env } from "./env";
-const cache = new Map<string, { at: number; version: number; ids: string[] }>();
-const records = new Map<string, Video>();
-let recordVersion = -1;
+// The whole servable catalogue as one snapshot, shared through Cloudflare's edge
+// cache and kept in memory per isolate. Length and language rules are applied in
+// memory, so one D1 read serves every rule. Imports, removals and restores bump
+// catalogue_version for an immediate full refresh; ratings bump ratings_version,
+// which patches scores in without re-reading the catalogue.
+const SNAPSHOT_TTL = 15 * 60000,
+  IMPORT_GRACE = 60000;
+// Workers' shared cache (the DOM typings in this project don't know about it).
+const edgeCache = () => (caches as unknown as { default: Cache }).default;
+type Snapshot = {
+  version: number;
+  ratings: number;
+  at: number;
+  videos: Video[];
+};
+let snapshot: Snapshot | undefined;
 export function invalidate() {
-  cache.clear();
-  records.clear();
-  recordVersion = -1;
+  snapshot = undefined;
 }
 export function decode(r: any): Video {
   return {
@@ -27,51 +38,124 @@ export function decode(r: any): Video {
     source: r.source,
     validatedAt: r.validated_at,
     demo: !!r.demo,
-    count: r.count || 0,
-    average: r.average || 0,
-    score: rank(r.sum || 0, r.count || 0),
-    sessions: r.sessions || 0,
+    ...ratingFields(
+      r.count ?? r.rating_count ?? 0,
+      r.sum ?? r.rating_sum ?? 0,
+      r.sessions ?? r.rating_sessions ?? 0,
+    ),
   };
+}
+function ratingFields(count: number, sum: number, sessions: number) {
+  return {
+    count,
+    average: count ? sum / count : 0,
+    score: rank(sum, count),
+    sessions,
+  };
+}
+async function catalogue(env: Env): Promise<Video[]> {
+  const now = Date.now();
+  const meta = await env.DB.prepare(
+    "SELECT key, value FROM meta WHERE key IN ('catalogue_version','ratings_version')",
+  ).all<{ key: string; value: number }>();
+  const read = (k: string) => meta.results.find((m) => m.key === k)?.value || 0;
+  const version = read("catalogue_version"),
+    ratings = read("ratings_version");
+  // During a collector run every import batch bumps the version; a snapshot under a
+  // minute old keeps serving through the burst, so new clips appear within a minute.
+  const usable = (s?: Snapshot) =>
+    !!s &&
+    now - s.at < SNAPSHOT_TTL &&
+    (s.version === version || now - s.at < IMPORT_GRACE);
+  const key = `https://catalogue.internal/v${version}`;
+  if (!usable(snapshot)) {
+    snapshot = undefined;
+    try {
+      const hit = await edgeCache().match(key);
+      if (hit) {
+        const shared = (await hit.json()) as Snapshot;
+        if (usable(shared)) snapshot = shared;
+      }
+    } catch {
+      /* no edge cache here (local tests): read D1 */
+    }
+  }
+  let changed = false;
+  if (!snapshot) {
+    const rows = await env.DB.prepare(
+      "SELECT * FROM videos WHERE active=1 AND discovery_enabled=1 AND validated_at>=? ORDER BY id",
+    )
+      .bind(now - 30 * 86400000)
+      .all();
+    snapshot = { version, ratings, at: now, videos: rows.results.map(decode) };
+    changed = true;
+  } else if (snapshot.ratings !== ratings) {
+    // Only ratings moved: patch scores from the (small) set of rated clips.
+    const rated = await env.DB.prepare(
+      "SELECT id, rating_count, rating_sum, rating_sessions FROM videos WHERE rating_count > 0",
+    ).all<{
+      id: string;
+      rating_count: number;
+      rating_sum: number;
+      rating_sessions: number;
+    }>();
+    const by = new Map(rated.results.map((r) => [r.id, r]));
+    snapshot = {
+      ...snapshot,
+      ratings,
+      videos: snapshot.videos.map((v) => {
+        const r = by.get(v.id);
+        return {
+          ...v,
+          ...ratingFields(
+            r?.rating_count || 0,
+            r?.rating_sum || 0,
+            r?.rating_sessions || 0,
+          ),
+        };
+      }),
+    };
+    changed = true;
+  }
+  if (changed)
+    try {
+      await edgeCache().put(
+        key,
+        new Response(JSON.stringify(snapshot), {
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": `max-age=${SNAPSHOT_TTL / 1000}`,
+          },
+        }),
+      );
+    } catch {
+      /* fine: this isolate still has it in memory */
+    }
+  return snapshot.videos;
+}
+export function bumpRatings(env: Env) {
+  return env.DB.prepare(
+    "UPDATE meta SET value=value+1 WHERE key='ratings_version'",
+  );
+}
+// Recomputes stored rating totals for the given clips from their ratings.
+export function refreshRatings(env: Env, ids: string[]) {
+  return ids.map((id) =>
+    env.DB.prepare(
+      "UPDATE videos SET rating_count=(SELECT COUNT(*) FROM ratings WHERE video_id=?1), rating_sum=COALESCE((SELECT SUM(score) FROM ratings WHERE video_id=?1),0), rating_sessions=(SELECT COUNT(DISTINCT session_id) FROM ratings WHERE video_id=?1) WHERE id=?1",
+    ).bind(id),
+  );
 }
 export async function pool(
   env: Env,
   rule: LengthRule = { kind: "max", min: 1, max: 30 },
   language = "english",
 ) {
-  const key = JSON.stringify([rule, language]);
-  const ver =
-    (await env.DB.prepare(
-      "SELECT value FROM meta WHERE key='catalogue_version'",
-    ).first<number>("value")) || 0;
-  if (recordVersion !== ver) {
-    invalidate();
-    recordVersion = ver;
-  }
-  for (const [entry, value] of cache)
-    if (Date.now() - value.at >= 30000) cache.delete(entry);
-  const old = cache.get(key);
-  if (old && old.version === ver && Date.now() - old.at < 30000)
-    return old.ids.map((id) => records.get(id)!);
-  const clause =
-    rule.kind === "exact" ? "v.bucket = ?" : "v.duration BETWEEN ? AND ?";
-  const args = rule.kind === "exact" ? [rule.max] : [rule.min, rule.max];
-  const rows = await env.DB.prepare(
-    `SELECT v.*, COALESCE(r.count,0) count, r.average, r.sum, r.sessions FROM videos v LEFT JOIN (SELECT video_id, COUNT(*) count, AVG(score) average, SUM(score) sum, COUNT(DISTINCT session_id) sessions FROM ratings GROUP BY video_id) r ON r.video_id=v.id WHERE v.active=1 AND v.discovery_enabled=1 AND v.validated_at>=? AND ${clause} AND (?='any' OR v.language='unknown' OR v.language='none' OR v.language LIKE 'en%') ORDER BY v.id`,
-  )
-    .bind(Date.now() - 30 * 86400000, ...args, language)
-    .all();
-  const videos = rows.results.map((row) => {
-    const video = decode(row);
-    records.set(video.id, video);
-    return video;
-  });
-  if (cache.size >= 16) cache.delete(cache.keys().next().value!);
-  cache.set(key, {
-    at: Date.now(),
-    version: ver,
-    ids: videos.map((v) => v.id),
-  });
-  return videos;
+  return (await catalogue(env)).filter(
+    (v) =>
+      eligible(v, rule) &&
+      (language === "any" || /^(unknown|none|en)/i.test(v.language)),
+  );
 }
 export async function upsert(env: Env, v: Video) {
   const exists = await env.DB.prepare(
@@ -156,11 +240,11 @@ export async function publishRating(env: Env, e: RatingEvent) {
     env.DB.prepare(
       "INSERT OR IGNORE INTO rating_events(id,at) VALUES(?,?)",
     ).bind(e.id, e.at),
-    env.DB.prepare(
-      "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
-    ),
+    // Totals live on the clip; bumping ratings_version lets caches patch scores
+    // in without reloading the whole catalogue.
+    ...refreshRatings(env, [e.videoId]),
+    bumpRatings(env),
   ]);
-  invalidate();
 }
 export async function seedDemo(env: Env) {
   if (env.DEV_DEMO !== "true") return;

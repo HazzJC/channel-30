@@ -43,6 +43,7 @@ function harness() {
     },
     Utilities: {
       Charset: { UTF_8: "UTF-8" },
+      sleep: () => {},
       getUuid: () => crypto.randomUUID(),
       computeHmacSha256Signature: (s: string, key: string) => [
         ...createHmac("sha256", key).update(s).digest(),
@@ -164,6 +165,34 @@ function harness() {
 }
 
 describe("external collector budgets and checkpoints", () => {
+  it("retries a passing YouTube server error instead of failing the run", () => {
+    const h = harness();
+    const original = h.context.YouTube.Videos.list;
+    let calls = 0;
+    h.context.YouTube.Videos.list = (...args: any[]) => {
+      if (calls++ === 0)
+        throw new Error(
+          "API call to youtube.videos.list failed with error: Internal error encountered.",
+        );
+      return original(...args);
+    };
+    const stats = h.context.collectVideos();
+    expect(stats.ok).toBe(true);
+    expect(calls).toBeGreaterThan(1);
+  });
+  it("does not retry a quota error", () => {
+    const h = harness();
+    let calls = 0;
+    h.context.YouTube.Videos.list = () => {
+      calls++;
+      throw new Error(
+        "The request cannot be completed because you have exceeded your quota.",
+      );
+    };
+    const stats = h.context.collectVideos();
+    expect(stats.ok).toBe(false);
+    expect(calls).toBe(1);
+  });
   it("follows the Worker's plan in order and reports each page after its imports", () => {
     const h = harness();
     h.setPlan({

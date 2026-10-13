@@ -13,7 +13,15 @@ import {
   sign,
   verify,
 } from "./auth";
-import { decode, invalidate, pool, seedDemo, submit } from "./catalogue";
+import {
+  decode,
+  invalidate,
+  pool,
+  bumpRatings,
+  refreshRatings,
+  seedDemo,
+  submit,
+} from "./catalogue";
 import { discoveryEnabled, sourceId, validSourceId } from "../shared/discovery";
 import { passesQuality } from "../shared/collection";
 import {
@@ -424,14 +432,20 @@ async function route(req: Request, env: Env) {
       expiresAt: Date.now() + 30 * 86400000,
     });
   if (path === "/api/guest/delete" && req.method === "POST") {
+    const rated = await env.DB.prepare(
+      "SELECT video_id FROM ratings WHERE guest_id=?",
+    )
+      .bind(id)
+      .all<{ video_id: string }>();
     await env.DB.batch([
       env.DB.prepare("DELETE FROM ratings WHERE guest_id=?").bind(id),
-      env.DB.prepare("DELETE FROM reports WHERE guest_id=?").bind(id),
-      env.DB.prepare(
-        "UPDATE meta SET value=value+1 WHERE key='catalogue_version'",
+      ...refreshRatings(
+        env,
+        rated.results.map((r) => r.video_id),
       ),
+      bumpRatings(env),
+      env.DB.prepare("DELETE FROM reports WHERE guest_id=?").bind(id),
     ]);
-    invalidate();
     return json({ ok: true });
   }
   if (path === "/api/submit" && req.method === "POST") {

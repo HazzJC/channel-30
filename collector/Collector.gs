@@ -98,9 +98,22 @@ function budget_(kind) {
   stored.count++;
   p.setProperty(key, JSON.stringify(stored));
 }
+// YouTube sometimes answers with a passing server error ("Internal error
+// encountered"). One hiccup shouldn't cost a whole run, so transient errors are
+// retried twice with a short pause; quota and permission errors fail at once.
+// Every attempt still counts against the daily budget.
+var TRANSIENT = /internal error|backend ?error|service unavailable|timed? ?out|try again|deadline/i;
 function youtube_(resource, part, options) {
-  budget_(resource === "Search" ? "search" : "read");
-  return YouTube[resource].list(part, options);
+  for (var attempt = 0; ; attempt++) {
+    budget_(resource === "Search" ? "search" : "read");
+    try {
+      return YouTube[resource].list(part, options);
+    } catch (e) {
+      if (attempt >= 2 || !TRANSIENT.test(String((e && e.message) || e)))
+        throw e;
+      Utilities.sleep(1500 * (attempt + 1));
+    }
+  }
 }
 function savePending_(data) {
   var p = PropertiesService.getScriptProperties(),
